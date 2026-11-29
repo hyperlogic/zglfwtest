@@ -6,13 +6,12 @@ const Vec4f = math.Vec4f;
 const Mat3f = math.Mat3f;
 const Mat4f = math.Mat4f;
 const util = @import("util.zig");
-const zopengl = @import("zopengl");
-const gl = zopengl.bindings;
+const gl = @import("zopengl").blindings;
 
 pub const Program = struct {
     const Self = @This();
 
-    const ActiveVar = struct {
+    pub const ActiveVar = struct {
         size: gl.Int,
         type: gl.Uint,
         loc: gl.Int,
@@ -35,7 +34,7 @@ pub const Program = struct {
     macros: std.StringHashMap([]const u8),
 
     pub fn create(allocator: std.mem.Allocator, src: Source) !*Self {
-        const self = try allocator.create(Program);
+        const self = try allocator.create(Self);
         errdefer allocator.destroy(self);
         self.* = .{
             .allocator = allocator,
@@ -44,14 +43,14 @@ pub const Program = struct {
             .macros = std.StringHashMap([]const u8).init(allocator),
         };
 
-        self.vert_shader = try util.compile_shader(src.vert, gl.VERTEX_SHADER);
+        self.vert_shader = try util.compileShader(src.vert, gl.VERTEX_SHADER);
         errdefer gl.deleteShader(self.vert_shader);
 
-        self.frag_shader = try util.compile_shader(src.frag, gl.FRAGMENT_SHADER);
+        self.frag_shader = try util.compileShader(src.frag, gl.FRAGMENT_SHADER);
         errdefer gl.deleteShader(self.frag_shader);
 
         if (src.geom) |s| {
-            self.geom_shader = try util.compile_shader(s, gl.GEOMETRY_SHADER);
+            self.geom_shader = try util.compileShader(s, gl.GEOMETRY_SHADER);
             errdefer gl.deleteShader(self.geom_shader);
         }
 
@@ -92,8 +91,9 @@ pub const Program = struct {
             const var_loc: gl.Int = gl.getUniformLocation(self.prog, &str_buf);
             const name = try self.allocator.dupe(u8, str_buf[0..@intCast(str_len)]);
             errdefer self.allocator.free(name);
-            std.log.info("    {s}: {any}", .{ name, var_loc });
-            try self.uniform_map.put(name, .{ .size = var_size, .type = var_type, .loc = var_loc });
+            const active_var = ActiveVar{ .size = var_size, .type = var_type, .loc = var_loc };
+            std.log.info("    {s}: {any}", .{ name, active_var });
+            try self.uniform_map.put(name, active_var);
         }
 
         var num_attribs: gl.Int = undefined;
@@ -107,8 +107,9 @@ pub const Program = struct {
             const name = try self.allocator.dupe(u8, str_buf[0..@intCast(str_len)]);
             errdefer self.allocator.free(name);
             const var_loc: gl.Int = gl.getAttribLocation(self.prog, &str_buf);
-            std.log.info("    {s}: {any}", .{ name, var_loc });
-            try self.attrib_map.put(name, .{ .size = var_size, .type = var_type, .loc = var_loc });
+            const active_var = ActiveVar{ .size = var_size, .type = var_type, .loc = var_loc };
+            std.log.info("    {s}: {any}, ", .{ name, active_var });
+            try self.attrib_map.put(name, active_var);
         }
 
         util.checkError("Program.create");
@@ -178,5 +179,9 @@ pub const Program = struct {
         } else {
             return error.AttribNotFound;
         }
+    }
+
+    pub fn bind(self: Self) void {
+        gl.useProgram(self.prog);
     }
 };

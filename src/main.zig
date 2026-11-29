@@ -6,8 +6,9 @@ const gl = zopengl.bindings;
 const zglfwtest = @import("zglfwtest");
 const math = @import("math/root.zig");
 const render = @import("render/root.zig");
-const FlyCam = @import("flycam.zig").FlyCam;
 const Program = render.Program;
+const Vao = render.Vao;
+const FlyCam = @import("flycam.zig").FlyCam;
 
 const vert_shader_source = @embedFile("shader/vert.glsl");
 const frag_shader_source = @embedFile("shader/frag.glsl");
@@ -62,7 +63,6 @@ pub fn main(init: std.process.Init) !void {
     try zopengl.loadCoreProfile(zglfw.getProcAddress, 4, 1);
 
     // setup your graphics context here
-
     const gpa = std.heap.smp_allocator;
     const prog = try Program.create(gpa, .{ .vert = vert_shader_source, .frag = frag_shader_source });
     defer prog.destroy();
@@ -88,33 +88,16 @@ pub fn main(init: std.process.Init) !void {
         1.0, // rot_speed
     );
 
-    var vao: gl.Uint = undefined;
-    gl.genVertexArrays(1, &vao);
-    defer gl.deleteVertexArrays(1, &vao);
+    const vao = try Vao.create(gpa);
+    defer vao.destroy();
 
-    var positions_attrib_buffer: gl.Uint = undefined;
-    gl.genBuffers(1, &positions_attrib_buffer);
-    defer gl.deleteBuffers(1, &positions_attrib_buffer);
-    gl.bindBuffer(gl.ARRAY_BUFFER, positions_attrib_buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, @intCast(positions.len * 3 * 4), @ptrCast(&positions), gl.STATIC_DRAW);
-    gl.bindBuffer(gl.ARRAY_BUFFER, 0);
-
-    var colors_attrib_buffer: gl.Uint = undefined;
-    gl.genBuffers(1, &colors_attrib_buffer);
-    defer gl.deleteBuffers(1, &colors_attrib_buffer);
-    gl.bindBuffer(gl.ARRAY_BUFFER, colors_attrib_buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, @intCast(colors.len * 4 * 4), @ptrCast(&colors), gl.STATIC_DRAW);
-    gl.bindBuffer(gl.ARRAY_BUFFER, 0);
-
-    gl.bindVertexArray(vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, positions_attrib_buffer);
+    const positions_array_buffer = render.createArrayBuffer(math.Vec3f, &positions);
     const position_var = try prog.getActiveAttrib("position");
-    gl.vertexAttribPointer(@intCast(position_var.loc), 3, gl.FLOAT, gl.FALSE, 0, null);
-    gl.enableVertexAttribArray(0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, colors_attrib_buffer);
+    try vao.setAttribBuffer(position_var, positions_array_buffer);
+
+    const colors_array_buffer = render.createArrayBuffer(math.Vec4f, &colors);
     const color_var = try prog.getActiveAttrib("color");
-    gl.vertexAttribPointer(@intCast(color_var.loc), 4, gl.FLOAT, gl.FALSE, 0, null);
-    gl.enableVertexAttribArray(1);
+    try vao.setAttribBuffer(color_var, colors_array_buffer);
 
     var last_time = zglfw.getTime();
     while (!window.shouldClose()) {
@@ -171,8 +154,8 @@ pub fn main(init: std.process.Init) !void {
         const view_mat = cam_mat.orthoInverse();
         const model_view_proj_mat = proj_mat.mul(view_mat);
 
-        gl.useProgram(prog.prog);
-        gl.bindVertexArray(vao);
+        prog.bind();
+        vao.bind();
         try prog.setUniformMat4f("model_view_proj_mat", model_view_proj_mat);
         gl.drawArrays(gl.LINES, 0, @intCast(positions.len));
 

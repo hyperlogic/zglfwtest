@@ -18,7 +18,7 @@ pub fn checkError(msg: []const u8) void {
     std.log.warn("{s} glGetError {s} ({any})", .{ msg, err_str, err_val });
 }
 
-pub fn compile_shader(source: []const u8, shader_type: gl.Enum) !gl.Uint {
+pub fn compileShader(source: []const u8, shader_type: gl.Enum) !gl.Uint {
     const shader = gl.createShader(shader_type);
     if (shader == 0) {
         return error.CreateShaderFailed;
@@ -41,4 +41,14 @@ pub fn compile_shader(source: []const u8, shader_type: gl.Enum) !gl.Uint {
         return error.ShaderCompileFailed;
     }
     return shader;
+}
+
+pub fn createArrayBuffer(comptime T: type, array: []const T) gl.Uint {
+    var buffer: gl.Uint = undefined;
+    gl.genBuffers(1, &buffer);
+    errdefer gl.deleteBuffers(1, &buffer);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, @intCast(array.len * @sizeOf(T)), array.ptr, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, 0);
+    return buffer;
 }
