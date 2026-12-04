@@ -13,32 +13,18 @@ const FlyCam = @import("flycam.zig").FlyCam;
 const vert_shader_source = @embedFile("shader/vert.glsl");
 const frag_shader_source = @embedFile("shader/frag.glsl");
 
-pub fn main(init: std.process.Init) !void {
-    // Prints to stderr, unbuffered, ignoring potential errors.
-    std.debug.print("All your {s} are belong to us.\n", .{"codebase"});
+var frame_buf: [10 * 1024 * 1024]u8 = undefined;
+var frame_fba: std.heap.FixedBufferAllocator = .init(&frame_buf);
 
-    // This is appropriate for anything that lives as long as the process.
-    const arena: std.mem.Allocator = init.arena.allocator();
+pub fn main(init: std.process.Init) !void {
+    const gpa = init.gpa;
+    const frame_alloc = frame_fba.allocator();
 
     // Accessing command line arguments:
-    const args = try init.minimal.args.toSlice(arena);
+    const args = try init.minimal.args.toSlice(frame_alloc);
     for (args) |arg| {
         std.log.info("arg: {s}", .{arg});
     }
-
-    // In order to do I/O operations need an `Io` instance.
-    const io = init.io;
-
-    // Stdout is for the actual output of your application, for example if you
-    // are implementing gzip, then only the compressed bytes should be sent to
-    // stdout, not any debugging messages.
-    var stdout_buffer: [1024]u8 = undefined;
-    var stdout_file_writer: Io.File.Writer = .init(.stdout(), io, &stdout_buffer);
-    const stdout_writer = &stdout_file_writer.interface;
-
-    try zglfwtest.printAnotherMessage(stdout_writer);
-
-    try stdout_writer.flush(); // Don't forget to flush!
 
     _ = zglfw.setErrorCallback(onGlfwError);
 
@@ -63,7 +49,6 @@ pub fn main(init: std.process.Init) !void {
     try zopengl.loadCoreProfile(zglfw.getProcAddress, 4, 1);
 
     // setup your graphics context here
-    const gpa = std.heap.smp_allocator;
     const prog = try Program.create(gpa, .{ .vert = vert_shader_source, .frag = frag_shader_source });
     defer prog.destroy();
     render.checkError("after get uniform loc");
@@ -101,6 +86,8 @@ pub fn main(init: std.process.Init) !void {
 
     var last_time = zglfw.getTime();
     while (!window.shouldClose()) {
+        frame_fba.reset();
+
         const now = zglfw.getTime();
         const dt: f32 = @min(@as(f32, @floatCast(now - last_time)), 0.1);
         last_time = now;

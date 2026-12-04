@@ -30,6 +30,7 @@ pub const Vao = struct {
         }
         self.attribs.deinit(self.allocator);
         gl.deleteVertexArrays(1, &self.vao);
+        self.allocator.destroy(self);
     }
 
     pub fn setAttribBuffer(self: *Self, active_var: Program.ActiveVar, buffer: gl.Uint) !void {

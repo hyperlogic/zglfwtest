@@ -6,7 +6,8 @@ const Vec4f = math.Vec4f;
 const Mat3f = math.Mat3f;
 const Mat4f = math.Mat4f;
 const util = @import("util.zig");
-const gl = @import("zopengl").blindings;
+const zopengl = @import("zopengl");
+const gl = zopengl.bindings;
 
 pub const Program = struct {
     const Self = @This();
