@@ -9,7 +9,7 @@ const render = @import("render/root.zig");
 const Program = render.Program;
 const Vao = render.Vao;
 const FlyCam = @import("flycam.zig").FlyCam;
-const load_gltf = @import("render/load_gltf.zig").load_gltf;
+const loadGltf = @import("render/load_gltf.zig").loadGltf;
 
 const vert_shader_source = @embedFile("shader/vert.glsl");
 const frag_shader_source = @embedFile("shader/frag.glsl");
@@ -87,8 +87,13 @@ pub fn main(init: std.process.Init) !void {
 
     const exe_dir = try std.process.executableDirPathAlloc(init.io, arena);
     const ybot_path = try std.fs.path.join(arena, &.{ exe_dir, "mesh", "ybot.glb" });
-    const hier = try load_gltf(gpa, arena, ybot_path);
-    std.log.info("poop gltf has .{any}", .{hier.names.items.len});
+    const hier = try loadGltf(gpa, arena, ybot_path);
+    for (0..hier.len) |i| {
+        std.log.info("hier[{d}]", .{i});
+        std.log.info("    name = {s}", .{hier.names.items[i] orelse "(unamed)"});
+        std.log.info("    parent_index = {d}", .{hier.parent_indices.items[i]});
+        std.log.info("    rel_mat = {f}", .{hier.rel_mats.items[i]});
+    }
     defer hier.destroy();
 
     var last_time = zglfw.getTime();

@@ -13,18 +13,19 @@ pub const Hierarchy = struct {
     parent_indices: std.ArrayList(i64) = .empty,
     names: std.ArrayList(?[]const u8) = .empty,
     name_to_index_map: std.StringHashMap(i64),
+    len: usize,
 
-    pub fn create(gpa: std.mem.Allocator, count: usize) !*Self {
-        var rel_mats = try std.ArrayList(Mat4f).initCapacity(gpa, count);
+    pub fn create(gpa: std.mem.Allocator, capacity: usize) !*Self {
+        var rel_mats = try std.ArrayList(Mat4f).initCapacity(gpa, capacity);
         errdefer rel_mats.deinit(gpa);
 
-        var abs_mats = try std.ArrayList(Mat4f).initCapacity(gpa, count);
+        var abs_mats = try std.ArrayList(Mat4f).initCapacity(gpa, capacity);
         errdefer abs_mats.deinit(gpa);
 
-        var parent_indices = try std.ArrayList(i64).initCapacity(gpa, count);
+        var parent_indices = try std.ArrayList(i64).initCapacity(gpa, capacity);
         errdefer parent_indices.deinit(gpa);
 
-        var names = try std.ArrayList(?[]const u8).initCapacity(gpa, count);
+        var names = try std.ArrayList(?[]const u8).initCapacity(gpa, capacity);
         errdefer names.deinit(gpa);
 
         const self = try gpa.create(Self);
@@ -35,6 +36,7 @@ pub const Hierarchy = struct {
             .parent_indices = parent_indices,
             .names = names,
             .name_to_index_map = std.StringHashMap(i64).init(gpa),
+            .len = 0,
         };
         return self;
     }
@@ -65,7 +67,7 @@ pub const Hierarchy = struct {
         try self.abs_mats.ensureUnusedCapacity(gpa, 1);
         try self.parent_indices.ensureUnusedCapacity(gpa, 1);
         try self.names.ensureUnusedCapacity(gpa, 1);
-        try self.name_to_index_map.ensureUnusedCapacity(gpa, 1);
+        try self.name_to_index_map.ensureUnusedCapacity(1);
         const owned_name = try gpa.dupe(u8, name);
         const abs_mat = if (parent_index >= 0)
             self.abs_mats.items[@intCast(parent_index)].mul(rel_mat)
@@ -77,6 +79,7 @@ pub const Hierarchy = struct {
         self.parent_indices.appendAssumeCapacity(parent_index);
         self.names.appendAssumeCapacity(owned_name);
         self.name_to_index_map.putAssumeCapacity(owned_name, index);
+        self.len += 1;
         return index;
     }
 };
