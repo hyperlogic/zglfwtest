@@ -85,7 +85,9 @@ pub fn main(init: std.process.Init) !void {
     const color_var = try prog.getActiveAttrib("color");
     try vao.setAttribBuffer(color_var, colors_array_buffer);
 
-    const hier = try load_gltf(gpa, arena, "/Users/hyperlogic/code/zglfwtest/mesh/ybot.glb");
+    const exe_dir = try std.process.executableDirPathAlloc(init.io, arena);
+    const ybot_path = try std.fs.path.join(arena, &.{ exe_dir, "mesh", "ybot.glb" });
+    const hier = try load_gltf(gpa, arena, ybot_path);
     std.log.info("poop gltf has .{any}", .{hier.names.items.len});
     defer hier.destroy();
 

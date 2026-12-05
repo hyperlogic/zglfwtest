@@ -103,7 +103,7 @@ pub fn build(b: *std.Build) void {
 
     const zopengl = b.dependency("zopengl", .{
         .target = target,
-        .optimize = optimize,
+        .release = optimize != .debug,
     });
     exe.root_module.addImport("zopengl", zopengl.module("root"));
 
@@ -115,6 +115,15 @@ pub fn build(b: *std.Build) void {
     // step). By default the install prefix is `zig-out/` but can be overridden
     // by passing `--prefix` or `-p`.
     b.installArtifact(exe);
+
+    // copy required assets into zig-out/bin/
+    for ([_][]const u8{ "mesh", "src/shader" }) |dir| {
+        b.installDirectory(.{
+            .source_dir = b.path(dir),
+            .install_dir = .bin,
+            .install_subdir = std.fs.path.basename(dir), // -> bin/mesh, bin/shader
+        });
+    }
 
     // This creates a top level step. Top level steps have a name and can be
     // invoked by name when running `zig build` (e.g. `zig build run`).
