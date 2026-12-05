@@ -9,19 +9,20 @@ const render = @import("render/root.zig");
 const Program = render.Program;
 const Vao = render.Vao;
 const FlyCam = @import("flycam.zig").FlyCam;
+const load_gltf = @import("render/load_gltf.zig").load_gltf;
 
 const vert_shader_source = @embedFile("shader/vert.glsl");
 const frag_shader_source = @embedFile("shader/frag.glsl");
 
-var frame_buf: [10 * 1024 * 1024]u8 = undefined;
-var frame_fba: std.heap.FixedBufferAllocator = .init(&frame_buf);
+var arena_buf: [10 * 1024 * 1024]u8 = undefined;
+var arena_fba: std.heap.FixedBufferAllocator = .init(&arena_buf);
 
 pub fn main(init: std.process.Init) !void {
     const gpa = init.gpa;
-    const frame_alloc = frame_fba.allocator();
+    const arena = arena_fba.allocator();
 
     // Accessing command line arguments:
-    const args = try init.minimal.args.toSlice(frame_alloc);
+    const args = try init.minimal.args.toSlice(arena);
     for (args) |arg| {
         std.log.info("arg: {s}", .{arg});
     }
@@ -84,9 +85,13 @@ pub fn main(init: std.process.Init) !void {
     const color_var = try prog.getActiveAttrib("color");
     try vao.setAttribBuffer(color_var, colors_array_buffer);
 
+    const hier = try load_gltf(gpa, arena, "/Users/hyperlogic/code/zglfwtest/mesh/ybot.glb");
+    std.log.info("poop gltf has .{any}", .{hier.names.items.len});
+    defer hier.destroy();
+
     var last_time = zglfw.getTime();
     while (!window.shouldClose()) {
-        frame_fba.reset();
+        arena_fba.reset();
 
         const now = zglfw.getTime();
         const dt: f32 = @min(@as(f32, @floatCast(now - last_time)), 0.1);
