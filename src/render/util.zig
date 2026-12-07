@@ -52,3 +52,13 @@ pub fn createArrayBuffer(comptime T: type, array: []const T) gl.Uint {
     gl.bindBuffer(gl.ARRAY_BUFFER, 0);
     return buffer;
 }
+
+pub fn createElementArrayBuffer(comptime T: type, array: []const T) gl.Uint {
+    var buffer: gl.Uint = undefined;
+    gl.genBuffers(1, &buffer);
+    errdefer gl.deleteBuffers(1, &buffer);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, @intCast(array.len * @sizeOf(T)), array.ptr, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, 0);
+    return buffer;
+}

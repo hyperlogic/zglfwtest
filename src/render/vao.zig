@@ -9,7 +9,8 @@ pub const Vao = struct {
 
     allocator: std.mem.Allocator,
     vao: gl.Uint = 0,
-    attribs: std.ArrayList(gl.Uint) = .empty,
+    attrib_buffers: std.ArrayList(gl.Uint) = .empty,
+    element_buffer: gl.Uint = 0,
 
     pub fn create(allocator: std.mem.Allocator) !*Self {
         const self = try allocator.create(Self);
@@ -19,16 +20,18 @@ pub const Vao = struct {
         self.* = .{
             .allocator = allocator,
             .vao = vao,
-            .attribs = .empty,
+            .attrib_buffers = .empty,
+            .element_buffer = 0,
         };
         return self;
     }
 
     pub fn destroy(self: *Self) void {
-        for (self.attribs.items) |attrib| {
-            gl.deleteBuffers(1, &attrib);
+        gl.deleteBuffers(1, &self.element_buffer);
+        for (self.attrib_buffers.items) |buffer| {
+            gl.deleteBuffers(1, &buffer);
         }
-        self.attribs.deinit(self.allocator);
+        self.attrib_buffers.deinit(self.allocator);
         gl.deleteVertexArrays(1, &self.vao);
         self.allocator.destroy(self);
     }
@@ -46,7 +49,13 @@ pub const Vao = struct {
         };
         gl.vertexAttribPointer(loc, num_components, gl.FLOAT, gl.FALSE, 0, null);
         gl.enableVertexAttribArray(loc);
-        try self.attribs.append(self.allocator, buffer);
+        try self.attrib_buffers.append(self.allocator, buffer);
+    }
+
+    pub fn setElementBuffer(self: *Self, buffer: gl.Uint) !void {
+        gl.bindVertexArray(self.vao);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffer);
+        self.element_buffer = buffer;
     }
 
     pub fn bind(self: Self) void {

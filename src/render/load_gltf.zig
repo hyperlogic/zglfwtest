@@ -1,6 +1,8 @@
 const std = @import("std");
 const c = @import("cgltf");
 const Hierarchy = @import("hierarchy.zig").Hierarchy;
+const Mesh = @import("mesh.zig").Mesh;
+const MeshBuilder = @import("mesh.zig").MeshBuilder;
 const math = @import("../math/root.zig");
 const Vec3f = math.Vec3f;
 const Vec4f = math.Vec4f;
@@ -53,7 +55,11 @@ fn buildHierarchy(
     node_to_idx_map: *std.AutoHashMap(*c.cgltf_node, i64),
     node: *c.cgltf_node,
 ) !void {
-    const parent_idx: i64 = if (node.parent == null) -1 else node_to_idx_map.get(node.parent) orelse return error.ParentNotFound;
+    var parent_idx: i64 = -1;
+    if (node.parent) |parent| {
+        parent_idx = node_to_idx_map.get(parent) orelse return error.ParentNotFound;
+    }
+
     const node_name: []const u8 = std.mem.span(node.name);
     const rel_mat = extractNodeMat(node);
     const idx = try hier.addNode(parent_idx, node_name, rel_mat);
@@ -64,6 +70,18 @@ fn buildHierarchy(
         }
     }
 }
+
+// fn buildMesh(
+//     gpa: std.mem.Allocator,
+//     arena: std.mem.Allocator,
+//     gltf_mesh: *c.gltf_mesh,
+// ) !*Mesh {
+//     const builder = MeshBuilder.init();
+//     const attrib_count: usize = 0;
+//     for (gltf_mesh.primitives[0..gltf_mesh.primitives_count]) |gltf_prim| {
+//         ;
+//     }
+// }
 
 pub fn loadGltf(
     gpa: std.mem.Allocator,
@@ -81,20 +99,32 @@ pub fn loadGltf(
     if (data.*.nodes == null or data.*.nodes_count == 0) {
         return error.ZeroNodeCount;
     }
-    if (data.*.scene == null or data.*.scene.*.nodes_count == 0) {
+    const scene = data.*.scene;
+    if (scene == null or scene.*.nodes_count == 0) {
         return error.EmptyScene;
     }
 
     std.log.info("found {any} nodes, and {any} scene nodes\n", .{ data.*.nodes_count, data.*.scene.*.nodes_count });
 
-    const hier = try Hierarchy.create(gpa, data.*.nodes_count);
+    const num_nodes: usize = data.*.nodes_count;
+    const hier = try Hierarchy.create(gpa, num_nodes);
     errdefer hier.destroy();
 
     var node_to_idx_map = std.AutoHashMap(*c.cgltf_node, i64).init(arena);
     defer node_to_idx_map.deinit();
     try node_to_idx_map.ensureTotalCapacity(@intCast(data.*.nodes_count));
 
-    try buildHierarchy(hier, &node_to_idx_map, data.*.scene.*.nodes[0]);
+    for (scene.*.nodes[0..scene.*.nodes_count]) |gltf_node| {
+        try buildHierarchy(hier, &node_to_idx_map, gltf_node);
+    }
+
+    // const num_meshes: usize = data.*.mesh_count;
+    // var meshes = try std.ArrayList(*Mesh).initCapacity(gpa, num_meshes);
+
+    // for (node.*.meshes[0..scene.*.mesh_count]) |gltf_mesh| {
+    //     const mesh = buildMesh(gltf_mesh);
+    //     meshes.appendAssumeCapacity(mesh);
+    // }
 
     return hier;
 }

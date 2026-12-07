@@ -6,13 +6,10 @@ const gl = zopengl.bindings;
 const zglfwtest = @import("zglfwtest");
 const math = @import("math/root.zig");
 const render = @import("render/root.zig");
-const Program = render.Program;
-const Vao = render.Vao;
+const MeshBuilder = render.MeshBuilder;
+const Mesh = render.Mesh;
 const FlyCam = @import("flycam.zig").FlyCam;
 const loadGltf = @import("render/load_gltf.zig").loadGltf;
-
-const vert_shader_source = @embedFile("shader/vert.glsl");
-const frag_shader_source = @embedFile("shader/frag.glsl");
 
 var arena_buf: [10 * 1024 * 1024]u8 = undefined;
 var arena_fba: std.heap.FixedBufferAllocator = .init(&arena_buf);
@@ -49,11 +46,6 @@ pub fn main(init: std.process.Init) !void {
 
     try zopengl.loadCoreProfile(zglfw.getProcAddress, 4, 1);
 
-    // setup your graphics context here
-    const prog = try Program.create(gpa, .{ .vert = vert_shader_source, .frag = frag_shader_source });
-    defer prog.destroy();
-    render.checkError("after get uniform loc");
-
     const positions = [_]math.Vec3f{
         math.Vec3f.init(0, 0, 0), math.Vec3f.init(1, 0, 0),
         math.Vec3f.init(0, 0, 0), math.Vec3f.init(0, 1, 0),
@@ -66,28 +58,24 @@ pub fn main(init: std.process.Init) !void {
         math.Vec4f.init(0, 0, 1, 1), math.Vec4f.init(0, 0, 1, 1),
     };
 
+    var mesh_builder = MeshBuilder.init();
+    defer mesh_builder.deinit();
+    mesh_builder.setPositions(&positions);
+    mesh_builder.setColors(&colors);
+    var mesh = try mesh_builder.build(gpa);
+    defer mesh.deinit();
+
     var flycam = FlyCam.init(
-        math.Vec3f.init(1, 0, 0), // world_up
+        math.Vec3f.init(0, 1, 0), // world_up
         math.Vec3f.init(0, 0, 10), // pos
         math.Quatf.identity, // rot
         10.0, // speed
         1.0, // rot_speed
     );
 
-    const vao = try Vao.create(gpa);
-    defer vao.destroy();
-
-    const positions_array_buffer = render.createArrayBuffer(math.Vec3f, &positions);
-    const position_var = try prog.getActiveAttrib("position");
-    try vao.setAttribBuffer(position_var, positions_array_buffer);
-
-    const colors_array_buffer = render.createArrayBuffer(math.Vec4f, &colors);
-    const color_var = try prog.getActiveAttrib("color");
-    try vao.setAttribBuffer(color_var, colors_array_buffer);
-
     const exe_dir = try std.process.executableDirPathAlloc(init.io, arena);
-    const ybot_path = try std.fs.path.join(arena, &.{ exe_dir, "mesh", "ybot.glb" });
-    const hier = try loadGltf(gpa, arena, ybot_path);
+    const scene_path = try std.fs.path.join(arena, &.{ exe_dir, "mesh", "test_scene.glb" });
+    const hier = try loadGltf(gpa, arena, scene_path);
     for (0..hier.len) |i| {
         std.log.info("hier[{d}]", .{i});
         std.log.info("    name = {s}", .{hier.names.items[i] orelse "(unamed)"});
@@ -144,19 +132,19 @@ pub fn main(init: std.process.Init) !void {
         const width: f32 = @floatFromInt(fb_size[0]);
         const height: f32 = @floatFromInt(fb_size[1]);
         const aspect = width / height;
-        const proj_mat = math.Mat4f.initPerspective(std.math.degreesToRadians(45), aspect, 0.01, 1000.0);
+        const near = 0.01;
+        const far = 1000.0;
+        const proj_mat = math.Mat4f.initPerspective(std.math.degreesToRadians(45), aspect, near, far);
 
         const color = [_]f32{ 0.0, 0.0, 0.0, 1.0 };
         gl.clearBufferfv(gl.COLOR, 0, &color);
 
-        const cam_mat = flycam.camera_mat;
-        const view_mat = cam_mat.orthoInverse();
-        const model_view_proj_mat = proj_mat.mul(view_mat);
-
-        prog.bind();
-        vao.bind();
-        try prog.setUniformMat4f("model_view_proj_mat", model_view_proj_mat);
-        gl.drawArrays(gl.LINES, 0, @intCast(positions.len));
+        try mesh.drawArrays(.{
+            .camera_mat = flycam.camera_mat,
+            .proj_mat = proj_mat,
+            .viewport = math.Vec4f.init(0.0, 0.0, @floatFromInt(fb_size[0]), @floatFromInt(fb_size[1])),
+            .near_far = math.Vec2f.init(near, far),
+        });
 
         render.checkError("end render");
 
