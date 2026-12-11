@@ -118,13 +118,22 @@ pub fn loadGltf(
         try buildHierarchy(hier, &node_to_idx_map, gltf_node);
     }
 
-    // const num_meshes: usize = data.*.mesh_count;
-    // var meshes = try std.ArrayList(*Mesh).initCapacity(gpa, num_meshes);
+    for (0..hier.len) |i| {
+        const gltf_node = scene.*.nodes[i];
+        const gltf_mesh = gltf_node.*.mesh;
+        const gltf_skin = gltf_node.*.skin;
+        if (gltf_mesh == null) {
+            continue;
+        }
+        if (gltf_skin != null) {
+            const name: []const u8 = if (gltf_mesh.*.name != null) std.mem.span(gltf_mesh.*.name) else "<unnamed>";
+            std.log.warn("skeletal mesh not supported, skipping {s}", .{name});
+            continue;
+        }
 
-    // for (node.*.meshes[0..scene.*.mesh_count]) |gltf_mesh| {
-    //     const mesh = buildMesh(gltf_mesh);
-    //     meshes.appendAssumeCapacity(mesh);
-    // }
+        const name: []const u8 = if (gltf_mesh.*.name != null) std.mem.span(gltf_mesh.*.name) else "<unnamed>";
+        std.log.info("TODO: build mesh {s}", .{name});
+    }
 
     return hier;
 }
