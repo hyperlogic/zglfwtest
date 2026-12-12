@@ -71,17 +71,105 @@ fn buildHierarchy(
     }
 }
 
-// fn buildMesh(
-//     gpa: std.mem.Allocator,
-//     arena: std.mem.Allocator,
-//     gltf_mesh: *c.gltf_mesh,
-// ) !*Mesh {
-//     const builder = MeshBuilder.init();
-//     const attrib_count: usize = 0;
-//     for (gltf_mesh.primitives[0..gltf_mesh.primitives_count]) |gltf_prim| {
-//         ;
-//     }
-// }
+fn logAccessor(acc: *c.cgltf_accessor) void {
+    const name: []const u8 = if (acc.name != null) std.mem.span(acc.name) else "<unnamed>";
+    std.log.info("        name = {s}", .{name});
+    var tmp: []const u8 = "<unknown>";
+    switch (acc.component_type) {
+        c.cgltf_component_type_invalid => tmp = "invalid",
+        c.cgltf_component_type_r_8 => tmp = "i8", // BYTE
+        c.cgltf_component_type_r_8u => tmp = "u8", // UNSIGNED_BYTE
+        c.cgltf_component_type_r_16 => tmp = "i16", // SHORT
+        c.cgltf_component_type_r_16u => tmp = "u16", // UNSIGNED_SHORT
+        c.cgltf_component_type_r_32u => tmp = "u32", // UNSIGNED_INT
+        c.cgltf_component_type_r_32f => tmp = "f32", // FLOAT
+        else => {},
+    }
+    std.log.info("        component_type = {s}", .{tmp});
+    std.log.info("        normalized = {s}", .{if (acc.normalized != 0) "true" else "false"});
+    tmp = "<unknown>";
+    switch (acc.type) {
+        c.cgltf_type_invalid => tmp = "invalid",
+        c.cgltf_type_scalar => tmp = "scalar",
+        c.cgltf_type_vec2 => tmp = "vec2",
+        c.cgltf_type_vec3 => tmp = "vec3",
+        c.cgltf_type_vec4 => tmp = "vec4",
+        c.cgltf_type_mat2 => tmp = "mat2",
+        c.cgltf_type_mat3 => tmp = "mat3",
+        c.cgltf_type_mat4 => tmp = "mat4",
+        else => {},
+    }
+    std.log.info("        type = {s}", .{tmp});
+    std.log.info("        offset = {d}", .{acc.offset});
+    std.log.info("        stride = {d}", .{acc.stride});
+}
+
+fn buildMesh(
+    gpa: std.mem.Allocator,
+    arena: std.mem.Allocator,
+    gltf_mesh: *c.cgltf_mesh,
+) !?Mesh {
+    _ = .{ gpa, arena };
+    // const attrib_count: usize = 0;
+    const name: []const u8 = if (gltf_mesh.*.name != null) std.mem.span(gltf_mesh.*.name) else "<unnamed>";
+    std.log.info("buildMesh({s})", .{name});
+    for (gltf_mesh.primitives[0..gltf_mesh.primitives_count]) |gltf_prim| {
+        var builder = MeshBuilder.init();
+        for (gltf_prim.attributes[0..gltf_prim.attributes_count]) |gltf_attrib| {
+            switch (gltf_attrib.type) {
+                c.cgltf_attribute_type_position => {
+                    std.log.err("    position", .{});
+                    logAccessor(gltf_attrib.data);
+                },
+                c.cgltf_attribute_type_normal => {
+                    std.log.err("    normal", .{});
+                    logAccessor(gltf_attrib.data);
+                },
+                c.cgltf_attribute_type_tangent => {
+                    std.log.err("    tangent", .{});
+                    logAccessor(gltf_attrib.data);
+                },
+                c.cgltf_attribute_type_texcoord => {
+                    std.log.err("    texcoord", .{});
+                    logAccessor(gltf_attrib.data);
+                },
+                c.cgltf_attribute_type_color => {
+                    std.log.err("    color", .{});
+                    logAccessor(gltf_attrib.data);
+                },
+                c.cgltf_attribute_type_joints => {
+                    std.log.err("    joints", .{});
+                    logAccessor(gltf_attrib.data);
+                },
+                c.cgltf_attribute_type_weights => {
+                    std.log.err("    weights", .{});
+                    logAccessor(gltf_attrib.data);
+                },
+                c.cgltf_attribute_type_custom => {
+                    std.log.err("    custom", .{});
+                    logAccessor(gltf_attrib.data);
+                },
+                else => unreachable,
+            }
+        }
+        if (gltf_prim.type == c.cgltf_primitive_type_triangles) {
+            if (gltf_prim.indices != null) {
+                // triangles
+                //uint32_t* indices = malloc(acc->count * sizeof(uint32_t));
+                //cgltf_accessor_unpack_indices(acc, indices, sizeof(uint32_t), acc->count);
+            } else {
+                std.log.err("Triangles with no indices not supported", .{});
+                return error.UnsupportedPrimType;
+            }
+        } else {
+            std.log.err("Unsupported prim type {d}", .{gltf_prim.type});
+            return error.UnsupportedPrimType;
+        }
+        std.log.info("    {d}", .{gltf_prim.type});
+        return try builder.build(gpa);
+    }
+    return undefined;
+}
 
 pub fn loadGltf(
     gpa: std.mem.Allocator,
@@ -133,6 +221,8 @@ pub fn loadGltf(
 
         const name: []const u8 = if (gltf_mesh.*.name != null) std.mem.span(gltf_mesh.*.name) else "<unnamed>";
         std.log.info("TODO: build mesh {s}", .{name});
+        const mesh = try buildMesh(gpa, arena, gltf_mesh);
+        _ = .{mesh};
     }
 
     return hier;

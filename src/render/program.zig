@@ -83,7 +83,7 @@ pub const Program = struct {
 
         var num_uniforms: gl.Int = undefined;
         gl.getProgramiv(self.prog, gl.ACTIVE_UNIFORMS, &num_uniforms);
-        std.log.info("uniforms", .{});
+        // std.log.info("uniforms", .{});
         const uniform_count: usize = @intCast(num_uniforms);
         for (0..uniform_count) |i| {
             var var_size: gl.Int = undefined;
@@ -93,13 +93,13 @@ pub const Program = struct {
             const name = try self.allocator.dupe(u8, str_buf[0..@intCast(str_len)]);
             errdefer self.allocator.free(name);
             const active_var = ActiveVar{ .size = var_size, .type = var_type, .loc = var_loc };
-            std.log.info("    {s}: {any}", .{ name, active_var });
+            // std.log.info("    {s}: {any}", .{ name, active_var });
             try self.uniform_map.put(name, active_var);
         }
 
         var num_attribs: gl.Int = undefined;
         gl.getProgramiv(self.prog, gl.ACTIVE_ATTRIBUTES, &num_attribs);
-        std.log.info("attribs", .{});
+        // std.log.info("attribs", .{});
         const attrib_count: usize = @intCast(num_attribs);
         for (0..attrib_count) |i| {
             var var_size: gl.Int = undefined;
@@ -109,7 +109,7 @@ pub const Program = struct {
             errdefer self.allocator.free(name);
             const var_loc: gl.Int = gl.getAttribLocation(self.prog, &str_buf);
             const active_var = ActiveVar{ .size = var_size, .type = var_type, .loc = var_loc };
-            std.log.info("    {s}: {any}, ", .{ name, active_var });
+            // std.log.info("    {s}: {any}, ", .{ name, active_var });
             try self.attrib_map.put(name, active_var);
         }
 
