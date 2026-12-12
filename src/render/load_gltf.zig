@@ -174,7 +174,7 @@ pub fn loadGltf(
     gpa: std.mem.Allocator,
     arena: std.mem.Allocator,
     filename: []const u8,
-) !*Hierarchy {
+) !Hierarchy {
     const options = std.mem.zeroes(c.cgltf_options);
     var data: [*c]c.cgltf_data = null;
     const filename_z = try arena.dupeSentinel(u8, filename, 0);
@@ -197,15 +197,15 @@ pub fn loadGltf(
     std.log.info("found {any} nodes, and {any} scene nodes\n", .{ data.*.nodes_count, data.*.scene.*.nodes_count });
 
     const num_nodes: usize = data.*.nodes_count;
-    const hier = try Hierarchy.create(gpa, num_nodes);
-    errdefer hier.destroy();
+    var hier = try Hierarchy.init(gpa, num_nodes);
+    errdefer hier.deinit();
 
     var node_to_idx_map = std.AutoHashMap(*c.cgltf_node, i64).init(arena);
     defer node_to_idx_map.deinit();
     try node_to_idx_map.ensureTotalCapacity(@intCast(data.*.nodes_count));
 
     for (scene.*.nodes[0..scene.*.nodes_count]) |gltf_node| {
-        try buildHierarchy(hier, &node_to_idx_map, gltf_node);
+        try buildHierarchy(&hier, &node_to_idx_map, gltf_node);
     }
 
     for (0..hier.len) |i| {

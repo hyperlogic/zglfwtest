@@ -75,14 +75,14 @@ pub fn main(init: std.process.Init) !void {
 
     const exe_dir = try std.process.executableDirPathAlloc(init.io, arena);
     const scene_path = try std.fs.path.join(arena, &.{ exe_dir, "mesh", "test_scene.glb" });
-    const hier = try loadGltf(gpa, arena, scene_path);
+    var hier = try loadGltf(gpa, arena, scene_path);
     for (0..hier.len) |i| {
         std.log.info("hier[{d}]", .{i});
         std.log.info("    name = {s}", .{hier.names.items[i] orelse "(unamed)"});
         std.log.info("    parent_index = {d}", .{hier.parent_indices.items[i]});
         std.log.info("    rel_mat = {f}", .{hier.rel_mats.items[i]});
     }
-    defer hier.destroy();
+    defer hier.deinit();
 
     var last_time = zglfw.getTime();
     while (!window.shouldClose()) {

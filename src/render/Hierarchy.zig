@@ -14,7 +14,7 @@ names: std.ArrayList(?[]const u8) = .empty,
 name_to_index_map: std.StringHashMap(i64),
 len: usize,
 
-pub fn create(gpa: std.mem.Allocator, capacity: usize) !*Hierarchy {
+pub fn init(gpa: std.mem.Allocator, capacity: usize) !Hierarchy {
     var rel_mats = try std.ArrayList(Mat4f).initCapacity(gpa, capacity);
     errdefer rel_mats.deinit(gpa);
 
@@ -27,8 +27,7 @@ pub fn create(gpa: std.mem.Allocator, capacity: usize) !*Hierarchy {
     var names = try std.ArrayList(?[]const u8).initCapacity(gpa, capacity);
     errdefer names.deinit(gpa);
 
-    const self = try gpa.create(Hierarchy);
-    self.* = .{
+    const self = Hierarchy{
         .gpa = gpa,
         .rel_mats = rel_mats,
         .abs_mats = abs_mats,
@@ -40,7 +39,7 @@ pub fn create(gpa: std.mem.Allocator, capacity: usize) !*Hierarchy {
     return self;
 }
 
-pub fn destroy(self: *Hierarchy) void {
+pub fn deinit(self: *Hierarchy) void {
     const gpa = self.gpa;
     for (self.names.items) |n| {
         if (n) |name| gpa.free(name);
@@ -50,8 +49,7 @@ pub fn destroy(self: *Hierarchy) void {
     self.rel_mats.deinit(gpa);
     self.abs_mats.deinit(gpa);
     self.parent_indices.deinit(gpa);
-
-    gpa.destroy(self);
+    self.len = 0;
 }
 
 pub fn addNode(self: *Hierarchy, parent_index: i64, name: []const u8, rel_mat: Mat4f) !i64 {
