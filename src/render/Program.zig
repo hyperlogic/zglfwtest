@@ -17,7 +17,7 @@ pub const ActiveVar = struct {
     loc: gl.Int,
 };
 
-const Source = struct {
+const SourceCode = struct {
     vert: []const u8,
     frag: []const u8,
     geom: ?[]const u8 = null,
@@ -33,10 +33,8 @@ uniform_map: std.StringHashMap(ActiveVar),
 attrib_map: std.StringHashMap(ActiveVar),
 macros: std.StringHashMap([]const u8),
 
-pub fn create(allocator: std.mem.Allocator, src: Source) !*Program {
-    const self = try allocator.create(Program);
-    errdefer allocator.destroy(self);
-    self.* = .{
+pub fn init(allocator: std.mem.Allocator, src: SourceCode) !Program {
+    var self = Program{
         .allocator = allocator,
         .uniform_map = std.StringHashMap(ActiveVar).init(allocator),
         .attrib_map = std.StringHashMap(ActiveVar).init(allocator),
@@ -116,7 +114,7 @@ pub fn create(allocator: std.mem.Allocator, src: Source) !*Program {
     return self;
 }
 
-pub fn destroy(self: *Program) void {
+pub fn deinit(self: *Program) void {
     var it = self.uniform_map.keyIterator();
     while (it.next()) |key| self.allocator.free(key.*);
     self.uniform_map.deinit();
@@ -131,8 +129,6 @@ pub fn destroy(self: *Program) void {
     gl.deleteShader(self.geom_shader);
     gl.deleteShader(self.frag_shader);
     gl.deleteProgram(self.prog);
-
-    self.allocator.destroy(self);
 }
 
 pub fn setUniformFloat(self: Program, name: []const u8, value: f32) !void {
