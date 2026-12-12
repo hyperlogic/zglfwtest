@@ -1,7 +1,7 @@
-pub const Program = @import("program.zig").Program;
-pub const Vao = @import("vao.zig").Vao;
-pub const Mesh = @import("mesh.zig").Mesh;
-pub const MeshBuilder = @import("mesh.zig").MeshBuilder;
+pub const Program = @import("Program.zig");
+pub const Vao = @import("Vao.zig");
+pub const Mesh = @import("Mesh.zig");
+pub const MeshBuilder = @import("MeshBuilder.zig");
 
 const util = @import("util.zig");
 pub const checkError = util.checkError;
