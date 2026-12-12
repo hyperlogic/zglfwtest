@@ -26,28 +26,15 @@ fn checkGltfResult(result: c.cgltf_result) !void {
     };
 }
 
-fn extractNodeMat(node: *c.cgltf_node) Mat4f {
-    if (node.has_matrix != 0) {
-        const col0 = Vec4f.init(node.matrix[0], node.matrix[1], node.matrix[2], node.matrix[3]);
-        const col1 = Vec4f.init(node.matrix[4], node.matrix[5], node.matrix[6], node.matrix[7]);
-        const col2 = Vec4f.init(node.matrix[8], node.matrix[9], node.matrix[10], node.matrix[11]);
-        const col3 = Vec4f.init(node.matrix[12], node.matrix[13], node.matrix[14], node.matrix[15]);
-        return Mat4f.init(col0, col1, col2, col3);
-    } else {
-        var t = Vec3f.zero;
-        if (node.has_translation != 0) {
-            t = Vec3f.init(node.translation[0], node.translation[1], node.translation[2]);
-        }
-        var r = Quatf.identity;
-        if (node.has_rotation != 0) {
-            r = Quatf.init(node.rotation[0], node.rotation[1], node.rotation[2], node.rotation[3]);
-        }
-        var s = Vec3f.one;
-        if (node.has_scale != 0) {
-            s = Vec3f.init(node.scale[0], node.scale[1], node.scale[2]);
-        }
-        return Mat4f.initTransRotScale(t, r, s);
-    }
+fn extractNodeMat(node: *const c.cgltf_node) Mat4f {
+    var m: [16]c.cgltf_float = undefined;
+    c.cgltf_node_transform_local(node, &m);
+    return Mat4f.init(
+        Vec4f.init(m[0], m[1], m[2], m[3]),
+        Vec4f.init(m[4], m[5], m[6], m[7]),
+        Vec4f.init(m[8], m[9], m[10], m[11]),
+        Vec4f.init(m[12], m[13], m[14], m[15]),
+    );
 }
 
 fn buildHierarchy(
@@ -107,53 +94,65 @@ fn logAccessor(acc: *c.cgltf_accessor) void {
 fn buildMesh(
     gpa: std.mem.Allocator,
     arena: std.mem.Allocator,
-    gltf_mesh: *c.cgltf_mesh,
+    mesh: *c.cgltf_mesh,
 ) !?Mesh {
     _ = .{ gpa, arena };
     // const attrib_count: usize = 0;
-    const name: []const u8 = if (gltf_mesh.*.name != null) std.mem.span(gltf_mesh.*.name) else "<unnamed>";
+    const name: []const u8 = if (mesh.*.name != null) std.mem.span(mesh.*.name) else "<unnamed>";
     std.log.info("buildMesh({s})", .{name});
-    for (gltf_mesh.primitives[0..gltf_mesh.primitives_count]) |gltf_prim| {
+    for (mesh.primitives[0..mesh.primitives_count]) |prim| {
         var builder = MeshBuilder.init();
-        for (gltf_prim.attributes[0..gltf_prim.attributes_count]) |gltf_attrib| {
-            switch (gltf_attrib.type) {
+        defer builder.deinit();
+        for (prim.attributes[0..prim.attributes_count]) |attrib| {
+            switch (attrib.type) {
                 c.cgltf_attribute_type_position => {
-                    std.log.err("    position", .{});
-                    logAccessor(gltf_attrib.data);
+                    std.log.info("    position[{d}]", .{attrib.index});
+                    logAccessor(attrib.data);
+                    const num_components = c.cgltf_num_components(attrib.data.*.type);
+                    if (num_components != 3) {
+                        std.log.warn("num_components for positions[{d}] should be 3, not {d} skipping", .{ attrib.index, num_components });
+                        continue;
+                    }
+                    const num_floats = c.cgltf_accessor_unpack_floats(attrib.data, null, 0);
+                    const positions = try arena.alloc(Vec3f, num_floats / num_components);
+                    defer arena.free(positions);
+                    const unpacked_num_floats = c.cgltf_accessor_unpack_floats(attrib.data, @ptrCast(positions.ptr), num_floats);
+                    std.debug.assert(unpacked_num_floats == num_floats);
+                    builder.setPositions(positions);
                 },
                 c.cgltf_attribute_type_normal => {
-                    std.log.err("    normal", .{});
-                    logAccessor(gltf_attrib.data);
+                    std.log.err("    normal[{d}]", .{attrib.index});
+                    logAccessor(attrib.data);
                 },
                 c.cgltf_attribute_type_tangent => {
-                    std.log.err("    tangent", .{});
-                    logAccessor(gltf_attrib.data);
+                    std.log.err("    tangent[{d}]", .{attrib.index});
+                    logAccessor(attrib.data);
                 },
                 c.cgltf_attribute_type_texcoord => {
-                    std.log.err("    texcoord", .{});
-                    logAccessor(gltf_attrib.data);
+                    std.log.err("    texcoord[{d}]", .{attrib.index});
+                    logAccessor(attrib.data);
                 },
                 c.cgltf_attribute_type_color => {
-                    std.log.err("    color", .{});
-                    logAccessor(gltf_attrib.data);
+                    std.log.err("    color[{d}]", .{attrib.index});
+                    logAccessor(attrib.data);
                 },
                 c.cgltf_attribute_type_joints => {
-                    std.log.err("    joints", .{});
-                    logAccessor(gltf_attrib.data);
+                    std.log.err("    joints[{d}]", .{attrib.index});
+                    logAccessor(attrib.data);
                 },
                 c.cgltf_attribute_type_weights => {
-                    std.log.err("    weights", .{});
-                    logAccessor(gltf_attrib.data);
+                    std.log.err("    weights[{d}]", .{attrib.index});
+                    logAccessor(attrib.data);
                 },
                 c.cgltf_attribute_type_custom => {
-                    std.log.err("    custom", .{});
-                    logAccessor(gltf_attrib.data);
+                    std.log.err("    custom[{d}]", .{attrib.index});
+                    logAccessor(attrib.data);
                 },
                 else => unreachable,
             }
         }
-        if (gltf_prim.type == c.cgltf_primitive_type_triangles) {
-            if (gltf_prim.indices != null) {
+        if (prim.type == c.cgltf_primitive_type_triangles) {
+            if (prim.indices != null) {
                 // triangles
                 //uint32_t* indices = malloc(acc->count * sizeof(uint32_t));
                 //cgltf_accessor_unpack_indices(acc, indices, sizeof(uint32_t), acc->count);
@@ -162,13 +161,13 @@ fn buildMesh(
                 return error.UnsupportedPrimType;
             }
         } else {
-            std.log.err("Unsupported prim type {d}", .{gltf_prim.type});
+            std.log.err("Unsupported prim type {d}", .{prim.type});
             return error.UnsupportedPrimType;
         }
-        std.log.info("    {d}", .{gltf_prim.type});
+        std.log.info("    {d}", .{prim.type});
         return try builder.build(gpa);
     }
-    return undefined;
+    return null;
 }
 
 pub fn loadGltf(
@@ -180,9 +179,12 @@ pub fn loadGltf(
     var data: [*c]c.cgltf_data = null;
     const filename_z = try arena.dupeSentinel(u8, filename, 0);
 
-    const result = c.cgltf_parse_file(&options, filename_z.ptr, &data);
+    var result = c.cgltf_parse_file(&options, filename_z.ptr, &data);
     try checkGltfResult(result);
     defer c.cgltf_free(data);
+
+    result = c.cgltf_load_buffers(&options, data, filename_z.ptr);
+    try checkGltfResult(result);
 
     if (data.*.nodes == null or data.*.nodes_count == 0) {
         return error.ZeroNodeCount;
@@ -208,21 +210,21 @@ pub fn loadGltf(
 
     for (0..hier.len) |i| {
         const gltf_node = scene.*.nodes[i];
-        const gltf_mesh = gltf_node.*.mesh;
+        const mesh = gltf_node.*.mesh;
         const gltf_skin = gltf_node.*.skin;
-        if (gltf_mesh == null) {
+        if (mesh == null) {
             continue;
         }
         if (gltf_skin != null) {
-            const name: []const u8 = if (gltf_mesh.*.name != null) std.mem.span(gltf_mesh.*.name) else "<unnamed>";
+            const name: []const u8 = if (mesh.*.name != null) std.mem.span(mesh.*.name) else "<unnamed>";
             std.log.warn("skeletal mesh not supported, skipping {s}", .{name});
             continue;
         }
 
-        const name: []const u8 = if (gltf_mesh.*.name != null) std.mem.span(gltf_mesh.*.name) else "<unnamed>";
+        const name: []const u8 = if (mesh.*.name != null) std.mem.span(mesh.*.name) else "<unnamed>";
         std.log.info("TODO: build mesh {s}", .{name});
-        const mesh = try buildMesh(gpa, arena, gltf_mesh);
-        _ = .{mesh};
+        var maybe_m = try buildMesh(gpa, arena, mesh);
+        if (maybe_m) |*m| m.deinit();
     }
 
     return hier;
