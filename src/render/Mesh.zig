@@ -18,6 +18,7 @@ pub fn init(vao: Vao, prog: Program, draw_count: usize) Mesh {
 pub fn deinit(self: *Mesh) void {
     self.vao.deinit();
     self.prog.deinit();
+    self.* = undefined;
 }
 
 pub fn drawArrays(self: Mesh, render_params: RenderParams) !void {

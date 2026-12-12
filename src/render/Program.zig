@@ -120,15 +120,17 @@ pub fn deinit(self: *Program) void {
     self.uniform_map.deinit();
 
     it = self.attrib_map.keyIterator();
-    while (it.next()) |key| self.allocator.free(key.*);
+    while (it.next()) |key| {
+        self.allocator.free(key.*);
+    }
     self.attrib_map.deinit();
 
     self.macros.deinit();
-
     gl.deleteShader(self.vert_shader);
     gl.deleteShader(self.geom_shader);
     gl.deleteShader(self.frag_shader);
     gl.deleteProgram(self.prog);
+    self.* = undefined;
 }
 
 pub fn setUniformFloat(self: Program, name: []const u8, value: f32) !void {

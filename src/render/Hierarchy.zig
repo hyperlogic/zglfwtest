@@ -49,7 +49,7 @@ pub fn deinit(self: *Hierarchy) void {
     self.rel_mats.deinit(gpa);
     self.abs_mats.deinit(gpa);
     self.parent_indices.deinit(gpa);
-    self.len = 0;
+    self.* = undefined;
 }
 
 pub fn addNode(self: *Hierarchy, parent_index: i64, name: []const u8, rel_mat: Mat4f) !i64 {

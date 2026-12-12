@@ -31,7 +31,7 @@ pub fn deinit(self: *Vao) void {
     }
     self.attrib_buffers.deinit(self.allocator);
     gl.deleteVertexArrays(1, &self.vao);
-    self.vao = 0;
+    self.* = undefined;
 }
 
 pub fn setAttribBuffer(self: *Vao, active_var: Program.ActiveVar, buffer: gl.Uint) !void {

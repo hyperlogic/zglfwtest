@@ -32,8 +32,8 @@ pub fn deinit(self: *MeshBuilder) void {
         if (@field(self, name)) |buffer| {
             gl.deleteBuffers(1, &buffer);
         }
-        @field(self, name) = null;
     }
+    self.* = undefined;
 }
 
 pub fn setPositions(self: *MeshBuilder, positions: []const Vec3f) void {
