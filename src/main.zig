@@ -9,7 +9,7 @@ const render = @import("render/root.zig");
 const MeshBuilder = render.MeshBuilder;
 const Mesh = render.Mesh;
 const FlyCam = @import("flycam.zig").FlyCam;
-const loadGltf = @import("render/load_gltf.zig").loadGltf;
+const gltf = @import("render/gltf.zig");
 
 var arena_buf: [10 * 1024 * 1024]u8 = undefined;
 var arena_fba: std.heap.FixedBufferAllocator = .init(&arena_buf);
@@ -75,7 +75,7 @@ pub fn main(init: std.process.Init) !void {
 
     const exe_dir = try std.process.executableDirPathAlloc(init.io, arena);
     const scene_path = try std.fs.path.join(arena, &.{ exe_dir, "mesh", "test_scene.glb" });
-    var hier = try loadGltf(gpa, arena, scene_path);
+    var hier = try gltf.load(gpa, arena, scene_path);
     for (0..hier.len) |i| {
         std.log.info("hier[{d}]", .{i});
         std.log.info("    name = {s}", .{hier.names.items[i] orelse "(unamed)"});

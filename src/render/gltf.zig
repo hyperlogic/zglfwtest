@@ -170,7 +170,7 @@ fn buildMesh(
     return null;
 }
 
-pub fn loadGltf(
+pub fn load(
     gpa: std.mem.Allocator,
     arena: std.mem.Allocator,
     filename: []const u8,
