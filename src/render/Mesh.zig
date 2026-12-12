@@ -7,17 +7,16 @@ const RenderParams = @import("RenderParams.zig");
 
 const Mesh = @This();
 
-vao: *Vao,
+vao: Vao,
 prog: Program,
 draw_count: usize,
 
-pub fn init(vao: *Vao, prog: Program, draw_count: usize) Mesh {
+pub fn init(vao: Vao, prog: Program, draw_count: usize) Mesh {
     return Mesh{ .vao = vao, .prog = prog, .draw_count = draw_count };
 }
 
 pub fn deinit(self: *Mesh) void {
-    self.vao.destroy();
-    self.vao = undefined;
+    self.vao.deinit();
     self.prog.deinit();
 }
 

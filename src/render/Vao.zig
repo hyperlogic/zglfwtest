@@ -11,12 +11,10 @@ vao: gl.Uint = 0,
 attrib_buffers: std.ArrayList(gl.Uint) = .empty,
 element_buffer: gl.Uint = 0,
 
-pub fn create(allocator: std.mem.Allocator) !*Vao {
-    const self = try allocator.create(Vao);
-    errdefer allocator.destroy(self);
+pub fn init(allocator: std.mem.Allocator) Vao {
     var vao: gl.Uint = undefined;
     gl.genVertexArrays(1, &vao);
-    self.* = .{
+    const self = Vao{
         .allocator = allocator,
         .vao = vao,
         .attrib_buffers = .empty,
@@ -25,14 +23,15 @@ pub fn create(allocator: std.mem.Allocator) !*Vao {
     return self;
 }
 
-pub fn destroy(self: *Vao) void {
+pub fn deinit(self: *Vao) void {
     gl.deleteBuffers(1, &self.element_buffer);
+    self.element_buffer = 0;
     for (self.attrib_buffers.items) |buffer| {
         gl.deleteBuffers(1, &buffer);
     }
     self.attrib_buffers.deinit(self.allocator);
     gl.deleteVertexArrays(1, &self.vao);
-    self.allocator.destroy(self);
+    self.vao = 0;
 }
 
 pub fn setAttribBuffer(self: *Vao, active_var: Program.ActiveVar, buffer: gl.Uint) !void {
