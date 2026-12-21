@@ -12,3 +12,7 @@ camera_mat: Mat4f, // inverse of view matrix
 proj_mat: Mat4f,
 viewport: Vec4f,
 near_far: Vec2f,
+
+test {
+    std.testing.refAllDecls(@This());
+}

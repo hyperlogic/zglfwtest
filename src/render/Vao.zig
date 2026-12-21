@@ -59,3 +59,7 @@ pub fn setElementBuffer(self: *Vao, buffer: gl.Uint) !void {
 pub fn bind(self: Vao) void {
     gl.bindVertexArray(self.vao);
 }
+
+test {
+    std.testing.refAllDecls(@This());
+}

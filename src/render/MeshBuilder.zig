@@ -109,3 +109,7 @@ pub fn build(self: *MeshBuilder, gpa: std.mem.Allocator) !Mesh {
 
     return Mesh.init(vao, prog, self.draw_count);
 }
+
+test {
+    std.testing.refAllDecls(@This());
+}

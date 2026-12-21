@@ -8,7 +8,7 @@ const math = @import("math/root.zig");
 const render = @import("render/root.zig");
 const MeshBuilder = render.MeshBuilder;
 const Mesh = render.Mesh;
-const FlyCam = @import("flycam.zig").FlyCam;
+const FlyCam = @import("FlyCam.zig");
 const gltf = @import("render/gltf.zig");
 
 var arena_buf: [10 * 1024 * 1024]u8 = undefined;
@@ -159,7 +159,9 @@ fn onGlfwError(code: zglfw.ErrorCode, desc: ?[*:0]const u8) callconv(.c) void {
 
 test {
     // Reference the math modules so their tests are analyzed and run.
-    _ = .{ math.Vec3f, math.Vec3f, math.Vec4f, math.Quatf, math.Mat3f, math.Mat4f, math.Aabbf, math.Xformf };
+    _ = .{ math.Aabbf, math.Mat3f, math.Mat4f, math.Vec3f, math.Vec3f, math.Vec4f, math.Quatf, math.Xformf };
+    _ = .{FlyCam};
+    _ = .{ render.Hierarchy, render.Mesh, render.MeshBuilder, render.Program, render.RenderParams, render.Vao };
 }
 
 test "simple test" {

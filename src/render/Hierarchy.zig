@@ -79,3 +79,7 @@ pub fn addNode(self: *Hierarchy, parent_index: i64, name: []const u8, rel_mat: M
     self.len += 1;
     return index;
 }
+
+test {
+    std.testing.refAllDecls(@This());
+}

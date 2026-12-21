@@ -135,22 +135,22 @@ pub fn deinit(self: *Program) void {
 
 pub fn setUniformFloat(self: Program, name: []const u8, value: f32) !void {
     const active_var = try self.getActiveUniform(name);
-    gl.uniformMatrix1f(active_var.loc, 1, value);
+    gl.uniform1fv(active_var.loc, 1, @ptrCast(&value));
 }
 
 pub fn setUniformVec2f(self: Program, name: []const u8, value: Vec2f) !void {
     const active_var = try self.getActiveUniform(name);
-    gl.uniformMatrix2fv(active_var.loc, 1, @ptrCast(&value));
+    gl.uniform2fv(active_var.loc, 1, @ptrCast(&value));
 }
 
 pub fn setUniformVec3f(self: Program, name: []const u8, value: Vec3f) !void {
     const active_var = try self.getActiveUniform(name);
-    gl.uniformMatrix3fv(active_var.loc, 1, @ptrCast(&value));
+    gl.uniform3fv(active_var.loc, 1, @ptrCast(&value));
 }
 
 pub fn setUniformVec4f(self: Program, name: []const u8, value: Vec4f) !void {
     const active_var = try self.getActiveUniform(name);
-    gl.uniformMatrix4fv(active_var.loc, 1, @ptrCast(&value));
+    gl.uniform4fv(active_var.loc, 1, @ptrCast(&value));
 }
 
 pub fn setUniformMat3f(self: Program, name: []const u8, value: Mat3f) !void {
@@ -181,4 +181,8 @@ pub fn getActiveAttrib(self: Program, name: []const u8) !ActiveVar {
 
 pub fn bind(self: Program) void {
     gl.useProgram(self.prog);
+}
+
+test {
+    std.testing.refAllDecls(@This());
 }

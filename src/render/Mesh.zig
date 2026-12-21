@@ -30,3 +30,7 @@ pub fn drawArrays(self: Mesh, render_params: RenderParams) !void {
     try self.prog.setUniformMat4f("model_view_proj_mat", model_view_proj_mat);
     gl.drawArrays(gl.LINES, 0, @intCast(self.draw_count));
 }
+
+test {
+    std.testing.refAllDecls(@This());
+}
