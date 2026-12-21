@@ -1,13 +1,16 @@
-const std = @import("std");
+const builtin = @import("builtin");
 const math = @import("../math/root.zig");
+const std = @import("std");
+const util = @import("util.zig");
+const zopengl = @import("zopengl");
+const gl = zopengl.bindings;
+const OwnedStringHashMap = @import("owned_string_hash_map.zig").OwnedStringHashMap;
+
 const Vec2f = math.Vec2f;
 const Vec3f = math.Vec3f;
 const Vec4f = math.Vec4f;
 const Mat3f = math.Mat3f;
 const Mat4f = math.Mat4f;
-const util = @import("util.zig");
-const zopengl = @import("zopengl");
-const gl = zopengl.bindings;
 
 const Program = @This();
 
@@ -17,10 +20,15 @@ pub const ActiveVar = struct {
     loc: gl.Int,
 };
 
-const SourceCode = struct {
+pub const Macro = struct { name: []const u8, value: []const u8 };
+
+pub const SourceCode = struct {
     vert: []const u8,
     frag: []const u8,
     geom: ?[]const u8 = null,
+    macros: []const Macro = &.{},
+    log_uniforms: bool = false,
+    log_attribs: bool = false,
 };
 
 allocator: std.mem.Allocator,
@@ -29,17 +37,36 @@ vert_shader: gl.Uint = 0,
 geom_shader: gl.Uint = 0,
 frag_shader: gl.Uint = 0,
 
-uniform_map: std.StringHashMap(ActiveVar),
-attrib_map: std.StringHashMap(ActiveVar),
-macros: std.StringHashMap([]const u8),
+uniform_map: OwnedStringHashMap(ActiveVar),
+attrib_map: OwnedStringHashMap(ActiveVar),
 
 pub fn init(allocator: std.mem.Allocator, src: SourceCode) !Program {
     var self = Program{
         .allocator = allocator,
-        .uniform_map = std.StringHashMap(ActiveVar).init(allocator),
-        .attrib_map = std.StringHashMap(ActiveVar).init(allocator),
-        .macros = std.StringHashMap([]const u8).init(allocator),
+        .uniform_map = OwnedStringHashMap(ActiveVar).init(allocator),
+        .attrib_map = OwnedStringHashMap(ActiveVar).init(allocator),
     };
+
+    const header = if (builtin.os.tag == .emscripten)
+        "#version 300 es\nprecision highp float;"
+    else if (builtin.abi.isAndroid())
+        "#version 320 es\nprecision highp float;"
+    else if (builtin.os.tag.isDarwin())
+        "#version 410"
+    else
+        "#version 460";
+
+    const max_num_macros = 10;
+    var macro_buf: [max_num_macros]Macro = undefined;
+    macro_buf[0] = .{ .name = "/*%%HEADER%%*/", .value = header };
+    var num_macros: usize = 1;
+    if (num_macros + src.macros.len > max_num_macros) {
+        return error.TooManyMacros;
+    }
+    @memcpy(macro_buf[num_macros..][0..src.macros.len], src.macros);
+    num_macros += src.macros.len;
+
+    // const expanded = try expandMacros(allocator, source.vert, macro_buf[0..n]);
 
     self.vert_shader = try util.compileShader(src.vert, gl.VERTEX_SHADER);
     errdefer gl.deleteShader(self.vert_shader);
@@ -80,33 +107,31 @@ pub fn init(allocator: std.mem.Allocator, src: SourceCode) !Program {
 
     var num_uniforms: gl.Int = undefined;
     gl.getProgramiv(self.prog, gl.ACTIVE_UNIFORMS, &num_uniforms);
-    // std.log.info("uniforms", .{});
+    if (src.log_uniforms) std.log.info("uniforms", .{});
     const uniform_count: usize = @intCast(num_uniforms);
     for (0..uniform_count) |i| {
         var var_size: gl.Int = undefined;
         var var_type: gl.Uint = undefined;
         gl.getActiveUniform(self.prog, @intCast(i), str_buf.len, &str_len, &var_size, &var_type, &str_buf);
         const var_loc: gl.Int = gl.getUniformLocation(self.prog, &str_buf);
-        const name = try self.allocator.dupe(u8, str_buf[0..@intCast(str_len)]);
-        errdefer self.allocator.free(name);
+        const name = str_buf[0..@intCast(str_len)];
         const active_var = ActiveVar{ .size = var_size, .type = var_type, .loc = var_loc };
-        // std.log.info("    {s}: {any}", .{ name, active_var });
+        if (src.log_uniforms) std.log.info("    {s}: {any}", .{ name, active_var });
         try self.uniform_map.put(name, active_var);
     }
 
     var num_attribs: gl.Int = undefined;
     gl.getProgramiv(self.prog, gl.ACTIVE_ATTRIBUTES, &num_attribs);
-    // std.log.info("attribs", .{});
+    if (src.log_attribs) std.log.info("attribs", .{});
     const attrib_count: usize = @intCast(num_attribs);
     for (0..attrib_count) |i| {
         var var_size: gl.Int = undefined;
         var var_type: gl.Uint = undefined;
         gl.getActiveAttrib(self.prog, @intCast(i), str_buf.len, &str_len, &var_size, &var_type, &str_buf);
-        const name = try self.allocator.dupe(u8, str_buf[0..@intCast(str_len)]);
-        errdefer self.allocator.free(name);
+        const name = str_buf[0..@intCast(str_len)];
         const var_loc: gl.Int = gl.getAttribLocation(self.prog, &str_buf);
         const active_var = ActiveVar{ .size = var_size, .type = var_type, .loc = var_loc };
-        // std.log.info("    {s}: {any}, ", .{ name, active_var });
+        if (src.log_attribs) std.log.info("    {s}: {any}, ", .{ name, active_var });
         try self.attrib_map.put(name, active_var);
     }
 
@@ -115,22 +140,17 @@ pub fn init(allocator: std.mem.Allocator, src: SourceCode) !Program {
 }
 
 pub fn deinit(self: *Program) void {
-    var it = self.uniform_map.keyIterator();
-    while (it.next()) |key| self.allocator.free(key.*);
     self.uniform_map.deinit();
-
-    it = self.attrib_map.keyIterator();
-    while (it.next()) |key| {
-        self.allocator.free(key.*);
-    }
     self.attrib_map.deinit();
-
-    self.macros.deinit();
     gl.deleteShader(self.vert_shader);
     gl.deleteShader(self.geom_shader);
     gl.deleteShader(self.frag_shader);
     gl.deleteProgram(self.prog);
     self.* = undefined;
+}
+
+pub fn addMacro(self: Program, key: []const u8, value: []const u8) !void {
+    self.macros.push(key, value);
 }
 
 pub fn setUniformFloat(self: Program, name: []const u8, value: f32) !void {

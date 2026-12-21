@@ -73,7 +73,12 @@ pub fn setIndices(self: *MeshBuilder, indices: []const u32) void {
 }
 
 pub fn build(self: *MeshBuilder, gpa: std.mem.Allocator) !Mesh {
-    var prog = try Program.init(gpa, .{ .vert = MeshBuilder.vert_shader_source, .frag = MeshBuilder.frag_shader_source });
+    var prog = try Program.init(gpa, .{
+        .vert = MeshBuilder.vert_shader_source,
+        .frag = MeshBuilder.frag_shader_source,
+        .log_uniforms = true,
+        .log_attribs = true,
+    });
     errdefer prog.deinit();
     var vao = Vao.init(gpa);
     errdefer vao.deinit();
