@@ -5,6 +5,10 @@ const util = @import("util.zig");
 const Program = @import("Program.zig");
 const Vao = @import("Vao.zig");
 const Mesh = @import("Mesh.zig");
+const uber_material = @import("uber_material.zig");
+const UberMaterial = uber_material.UberMaterial;
+const UberMaterialCache = uber_material.UberMaterialCache;
+const UberMaterialKey = uber_material.UberMaterialKey;
 
 const Vec2f = math.Vec2f;
 const Vec3f = math.Vec3f;
@@ -20,6 +24,7 @@ position_buffer: ?gl.Uint = null,
 uv_buffer: ?gl.Uint = null,
 normal_buffer: ?gl.Uint = null,
 color_buffer: ?gl.Uint = null,
+emissive_color_buffer: ?gl.Uint = null,
 index_buffer: ?gl.Uint = null,
 draw_count: usize = 0,
 
@@ -28,7 +33,7 @@ pub fn init() MeshBuilder {
 }
 
 pub fn deinit(self: *MeshBuilder) void {
-    inline for (.{ "position_buffer", "uv_buffer", "normal_buffer", "color_buffer", "index_buffer" }) |name| {
+    inline for (.{ "position_buffer", "uv_buffer", "normal_buffer", "color_buffer", "emissive_color_buffer", "index_buffer" }) |name| {
         if (@field(self, name)) |buffer| {
             gl.deleteBuffers(1, &buffer);
         }
@@ -65,6 +70,13 @@ pub fn setColors(self: *MeshBuilder, colors: []const Vec4f) void {
     self.color_buffer = util.createArrayBuffer(Vec4f, colors);
 }
 
+pub fn setEmissiveColors(self: *MeshBuilder, emissive_colors: []const Vec3f) void {
+    if (self.emissive_color_buffer) |buffer| {
+        gl.deleteBuffers(1, &buffer);
+    }
+    self.emissive_color_buffer = util.createArrayBuffer(Vec3f, emissive_colors);
+}
+
 pub fn setIndices(self: *MeshBuilder, indices: []const u32) void {
     if (self.index_buffer) |buffer| {
         gl.deleteBuffers(1, &buffer);
@@ -72,47 +84,54 @@ pub fn setIndices(self: *MeshBuilder, indices: []const u32) void {
     self.index_buffer = util.createElementArrayBuffer(u32, indices);
 }
 
-pub fn build(self: *MeshBuilder, gpa: std.mem.Allocator) !Mesh {
-    var prog = try Program.init(gpa, .{
-        .vert = MeshBuilder.vert_shader_source,
-        .frag = MeshBuilder.frag_shader_source,
-        .log_uniforms = true,
-        .log_attribs = true,
-    });
-    errdefer prog.deinit();
+pub fn build(self: *MeshBuilder, gpa: std.mem.Allocator, uber_material_cache: *UberMaterialCache) !Mesh {
+    const key = UberMaterialKey{
+        .has_vertex_colors = self.color_buffer != null,
+        .has_emissive_vertex_colors = self.emissive_color_buffer != null,
+    };
+
+    const prog = try uber_material_cache.getOrPut(key);
+    const uber_mat = UberMaterial.init(key, prog);
+
     var vao = Vao.init(gpa);
     errdefer vao.deinit();
 
     if (self.position_buffer) |buffer| {
-        const active_var = try prog.getActiveAttrib("position");
+        const active_var = try uber_mat.prog.getActiveAttrib("position");
         try vao.setAttribBuffer(active_var, buffer);
     }
     self.position_buffer = null;
 
     if (self.uv_buffer) |buffer| {
-        const active_var = try prog.getActiveAttrib("uv");
+        const active_var = try uber_mat.prog.getActiveAttrib("uv");
         try vao.setAttribBuffer(active_var, buffer);
     }
     self.uv_buffer = null;
 
     if (self.normal_buffer) |buffer| {
-        const active_var = try prog.getActiveAttrib("normal");
+        const active_var = try uber_mat.prog.getActiveAttrib("normal");
         try vao.setAttribBuffer(active_var, buffer);
     }
     self.normal_buffer = null;
 
     if (self.color_buffer) |buffer| {
-        const active_var = try prog.getActiveAttrib("color");
+        const active_var = try uber_mat.prog.getActiveAttrib("color");
         try vao.setAttribBuffer(active_var, buffer);
     }
     self.color_buffer = null;
+
+    if (self.emissive_color_buffer) |buffer| {
+        const active_var = try uber_mat.prog.getActiveAttrib("emissive_color");
+        try vao.setAttribBuffer(active_var, buffer);
+    }
+    self.emissive_color_buffer = null;
 
     if (self.index_buffer) |buffer| {
         try vao.setElementBuffer(buffer);
     }
     self.index_buffer = null;
 
-    return Mesh.init(vao, prog, self.draw_count);
+    return Mesh.init(vao, uber_mat, self.draw_count);
 }
 
 test {

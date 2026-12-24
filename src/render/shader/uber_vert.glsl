@@ -31,7 +31,7 @@ mat4 GetBoneMat(int index) {
 }
 #endif
 
-in vec4 position;
+in vec3 position;
 out vec3 frag_position;  // world space
 
 #ifdef HAS_UV0
@@ -65,15 +65,15 @@ void main(void) {
 	{
 		int boneIndex = int(boneIndices[i]);
 		mat4 boneMat = GetBoneMat(boneIndex);
-		skinnedPosition += boneWeights[i] * (boneMat * position);
+		skinnedPosition += boneWeights[i] * (boneMat * vec4(position, 1.0));
 		skinnedNormal += boneWeights[i] * (mat3(boneMat) * normal);
 	}
   gl_Position = proj_mat * view_mat * model_mat * skinnedPosition;
 	frag_position = (model_mat * skinnedPosition).xyz;
   frag_normal = normalize(normal_model_mat * skinnedNormal);
 #else
-  gl_Position = proj_mat * view_mat * model_mat * position;
-	frag_position = (model_mat * position).xyz;
+  gl_Position = proj_mat * view_mat * model_mat * vec4(position, 1.0);
+	frag_position = (model_mat * vec4(position, 1.0)).xyz;
   frag_normal = normalize(normal_model_mat * normal);
 #endif
 

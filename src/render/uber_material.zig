@@ -1,6 +1,14 @@
 const math = @import("../math/root.zig");
 const std = @import("std");
+const zopengl = @import("zopengl");
+const gl = zopengl.bindings;
+
 const Program = @import("Program.zig");
+const Texture = @import("Texture.zig");
+
+const Vec2f = math.Vec2f;
+const Vec3f = math.Vec3f;
+const Vec4f = math.Vec4f;
 
 pub const UberMaterialKey = packed struct(u32) {
     has_bones: bool = false, // lsb
@@ -40,9 +48,10 @@ pub const UberMaterialKey = packed struct(u32) {
 // Iterate over all the fields in UberMaterialKey at comptime to determine max length of defines string.
 const defines_str_max_len = blk: {
     var len: usize = 0;
-    for (std.meta.fields(UberMaterialKey)) |field| {
-        if (field.type == bool) {
-            len += "#define ".len + field.name.len + "\n".len;
+    const type_info = @typeInfo(UberMaterialKey).@"struct";
+    for (type_info.field_names, type_info.field_types) |name, T| {
+        if (T == bool) {
+            len += "#define ".len + name.len + "\n".len;
         }
     }
     break :blk len;
@@ -56,13 +65,13 @@ fn fieldNameToDefineMacro(comptime field_name: []const u8) []const u8 {
 }
 
 pub const UberMaterialCache = struct {
-    allocator: std.mem.Allocator,
+    gpa: std.mem.Allocator,
     map: std.AutoHashMap(UberMaterialKey, Program),
 
-    pub fn init(allocator: std.mem.Allocator) UberMaterialCache {
+    pub fn init(gpa: std.mem.Allocator) UberMaterialCache {
         return UberMaterialCache{
-            .allocator = allocator,
-            .map = std.AutoHashMap(UberMaterialKey, Program).init(allocator),
+            .gpa = gpa,
+            .map = std.AutoHashMap(UberMaterialKey, Program).init(gpa),
         };
     }
 
@@ -82,21 +91,128 @@ pub const UberMaterialCache = struct {
             // Turns the fields of UberMaterialKey into an array of "#define FIELD_NAME\n"
             var buf: [defines_str_max_len]u8 = undefined;
             var defines_arr: std.ArrayList(u8) = .initBuffer(&buf);
-            inline for (std.meta.fields(UberMaterialKey)) |field| {
-                if (field.type == bool) {
-                    defines_arr.appendAssumeCapacity(comptime fieldNameToDefineMacro(field.name));
+            const type_info = @typeInfo(UberMaterialKey).@"struct";
+            inline for (type_info.field_names, type_info.field_types) |name, T| {
+                if (T == bool) {
+                    if (@field(key, name)) {
+                        defines_arr.appendSliceAssumeCapacity(comptime fieldNameToDefineMacro(name));
+                    }
                 }
             }
-            const src = .{
+            const src = Program.SourceCode{
                 .vert = @embedFile("shader/uber_vert.glsl"),
                 .frag = @embedFile("shader/uber_frag.glsl"),
-                .macro = .{ "/*%%UBERMATERIAL%%*/", defines_arr.items },
+                .macros = &.{
+                    .{ .name = "/*%%UBERMATERIAL%%*/", .value = defines_arr.items },
+                },
+                .log_uniforms = true,
             };
-            const prog = Program.init(self.allocator, src);
+            std.log.info("{s}: {s}", .{ src.macros[0].name, src.macros[0].value });
+            const prog = try Program.init(self.gpa, src);
             gop_result.value_ptr.* = prog;
         }
         return gop_result.value_ptr.*;
     }
 };
 
-pub const UberMaterial = struct {};
+pub const UberMaterial = struct {
+    key: UberMaterialKey,
+    prog: Program,
+
+    base_color_factor: Vec4f = Vec4f.one,
+    base_color_tex: ?Texture = null,
+    base_color_uv_index: i32 = 0,
+    base_color_uv_offset: Vec2f = Vec2f.zero,
+    base_color_uv_scale: Vec2f = Vec2f.one,
+    base_color_uv_rotation: f32 = 0,
+
+    metallic_factor: f32 = 1,
+    roughness_factor: f32 = 1,
+
+    metallic_roughness_factor: Vec3f = Vec3f.zero,
+    metallic_roughness_tex: ?Texture = null,
+    metallic_roughness_uv_index: i32 = 0,
+    metallic_roughness_uv_offset: Vec2f = Vec2f.zero,
+    metallic_roughness_uv_scale: Vec2f = Vec2f.one,
+    metallic_roughness_uv_rotation: f32 = 0,
+
+    emissive_color_factor: Vec3f = Vec3f.zero,
+    emissive_color_tex: ?Texture = null,
+    emissive_color_uv_index: i32 = 0,
+    emissive_color_uv_offset: Vec2f = Vec2f.zero,
+    emissive_color_uv_scale: Vec2f = Vec2f.one,
+    emissive_color_uv_rotation: f32 = 0,
+
+    specular_color_factor: Vec3f = Vec3f.zero,
+    specular_exponent: f32 = 32,
+
+    pub fn init(key: UberMaterialKey, prog: Program) UberMaterial {
+        return UberMaterial{
+            .key = key,
+            .prog = prog,
+        };
+    }
+
+    pub fn deinit(self: *UberMaterial) void {
+        self.* = undefined;
+    }
+
+    pub fn bind(self: UberMaterial) !void {
+        self.prog.bind();
+
+        try self.prog.setUniformVec4f("base_color_factor", self.base_color_factor);
+        if (self.key.has_base_texture) {
+            if (self.base_color_tex) |tex| {
+                gl.activeTexture(gl.TEXTURE0);
+                gl.bindTexture(gl.TEXTURE_2D, tex.obj);
+                try self.prog.setUniformInt("base_color_tex", 0);
+                try self.prog.setUniformInt("base_color_uv_index", self.base_color_uv_index);
+                if (self.key.has_base_texture_uv_transform) {
+                    try self.prog.setUniformVec2f("base_color_uv_offset", self.base_color_uv_offset);
+                    try self.prog.setUniformVec2f("base_color_uv_scale", self.base_color_uv_scale);
+                    try self.prog.setUniformFloat("base_color_uv_rotation", self.base_color_uv_rotation);
+                }
+            }
+        }
+
+        if (self.key.has_specular) {
+            try self.prog.setUniformVec3f("specular_color_factor", self.specular_color_factor);
+            try self.prog.setUniformFloat("specular_exponent", self.specular_exponent);
+        } else {
+            try self.prog.setUniformFloat("metallic_factor", self.metallic_factor);
+            try self.prog.setUniformFloat("roughness_factor", self.roughness_factor);
+        }
+
+        if (self.key.has_metallic_roughness_texture) {
+            if (self.metallic_roughness_tex) |tex| {
+                gl.activeTexture(gl.TEXTURE1);
+                gl.bindTexture(gl.TEXTURE_2D, tex.obj);
+                try self.prog.setUniformInt("metallic_roughness_tex", 1);
+                try self.prog.setUniformInt("metallic_rougness_uv_index", self.metallic_roughness_uv_index);
+                if (self.key.has_metallic_roughness_texture_uv_transform) {
+                    try self.prog.setUniformVec2f("metallic_roughness_uv_offset", self.metallic_roughness_uv_offset);
+                    try self.prog.setUniformVec2f("metallic_roughness_uv_scale", self.metallic_roughness_uv_scale);
+                    try self.prog.setUniformFloat("metallic_roughness_uv_rotation", self.metallic_roughness_uv_rotation);
+                }
+            }
+        }
+
+        if (self.key.has_emissive_texture) {
+            if (self.emissive_color_tex) |tex| {
+                gl.activeTexture(gl.TEXTURE2);
+                gl.bindTexture(gl.TEXTURE_2D, tex.obj);
+                try self.prog.setUniformInt("emissive_color_tex", 2);
+                try self.prog.setUniformInt("metallic_rougness_uv_index", self.emissive_color_uv_index);
+                if (self.key.has_emissive_texture_uv_transform) {
+                    try self.prog.setUniformVec2f("emissive_color_uv_offset", self.emissive_color_uv_offset);
+                    try self.prog.setUniformVec2f("emissive_color_uv_scale", self.emissive_color_uv_scale);
+                    try self.prog.setUniformFloat("emissive_color_uv_rotation", self.emissive_color_uv_rotation);
+                }
+            }
+        }
+    }
+};
+
+test {
+    std.testing.refAllDecls(UberMaterial);
+}

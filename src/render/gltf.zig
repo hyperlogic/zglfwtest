@@ -4,6 +4,10 @@ const Hierarchy = @import("Hierarchy.zig");
 const Mesh = @import("Mesh.zig");
 const MeshBuilder = @import("MeshBuilder.zig");
 const math = @import("../math/root.zig");
+
+const uber_material = @import("uber_material.zig");
+const UberMaterialCache = uber_material.UberMaterialCache;
+
 const Vec3f = math.Vec3f;
 const Vec4f = math.Vec4f;
 const Quatf = math.Quatf;
@@ -94,6 +98,7 @@ fn logAccessor(acc: *c.cgltf_accessor) void {
 fn buildMesh(
     gpa: std.mem.Allocator,
     arena: std.mem.Allocator,
+    uber_material_cache: *UberMaterialCache,
     mesh: *c.cgltf_mesh,
 ) !?Mesh {
     _ = .{ gpa, arena };
@@ -165,7 +170,7 @@ fn buildMesh(
             return error.UnsupportedPrimType;
         }
         std.log.info("    {d}", .{prim.type});
-        return try builder.build(gpa);
+        return try builder.build(gpa, uber_material_cache);
     }
     return null;
 }
@@ -173,6 +178,7 @@ fn buildMesh(
 pub fn load(
     gpa: std.mem.Allocator,
     arena: std.mem.Allocator,
+    uber_material_cache: *UberMaterialCache,
     filename: []const u8,
 ) !Hierarchy {
     const options = std.mem.zeroes(c.cgltf_options);
@@ -223,7 +229,7 @@ pub fn load(
 
         const name: []const u8 = if (mesh.*.name != null) std.mem.span(mesh.*.name) else "<unnamed>";
         std.log.info("TODO: build mesh {s}", .{name});
-        var maybe_m = try buildMesh(gpa, arena, mesh);
+        var maybe_m = try buildMesh(gpa, arena, uber_material_cache, mesh);
         if (maybe_m) |*m| m.deinit();
     }
 

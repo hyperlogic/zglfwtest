@@ -12,9 +12,95 @@ const FlyCam = @import("FlyCam.zig");
 const gltf = @import("render/gltf.zig");
 const uber = @import("render/uber_material.zig");
 const UberMaterialCache = uber.UberMaterialCache;
+const UberMaterialKey = uber.UberMaterialKey;
+const UberMaterial = uber.UberMaterial;
 
 var arena_buf: [10 * 1024 * 1024]u8 = undefined;
 var arena_fba: std.heap.FixedBufferAllocator = .init(&arena_buf);
+
+/// Non-indexed triangles for an x, y, z axes gizmo. Each axis is a cylinder capped with a cone.
+/// Front faces are counter-clockwise.
+const AxesGeometry = struct {
+    const Vec3f = math.Vec3f;
+
+    const num_segments = 24;
+    const cylinder_radius = 0.03;
+    const cylinder_length = 0.8;
+    const cone_radius = 0.08;
+    const cone_length = 0.2;
+
+    // per segment: cylinder side (2 tris), cylinder cap, cone side, cone base
+    const verts_per_axis = num_segments * 5 * 3;
+    const num_verts = 3 * verts_per_axis;
+
+    positions: [num_verts]Vec3f = undefined,
+    normals: [num_verts]Vec3f = undefined,
+    emissive_colors: [num_verts]Vec3f = undefined,
+    len: usize = 0,
+
+    fn init() AxesGeometry {
+        var self = AxesGeometry{};
+        // cross(u, v) == dir for each axis
+        self.addAxis(Vec3f.x_axis, Vec3f.y_axis, Vec3f.z_axis, Vec3f.init(1, 0, 0));
+        self.addAxis(Vec3f.y_axis, Vec3f.z_axis, Vec3f.x_axis, Vec3f.init(0, 1, 0));
+        self.addAxis(Vec3f.z_axis, Vec3f.x_axis, Vec3f.y_axis, Vec3f.init(0, 0, 1));
+        std.debug.assert(self.len == num_verts);
+        return self;
+    }
+
+    fn addAxis(self: *AxesGeometry, dir: Vec3f, u: Vec3f, v: Vec3f, color: Vec3f) void {
+        const back = dir.neg();
+        const cone_base = dir.mulScalar(cylinder_length);
+        const tip = dir.mulScalar(cylinder_length + cone_length);
+
+        for (0..num_segments) |i| {
+            const r0 = radial(u, v, @floatFromInt(i));
+            const r1 = radial(u, v, @floatFromInt(i + 1));
+            const r_mid = radial(u, v, @as(f32, @floatFromInt(i)) + 0.5);
+
+            // cylinder side
+            const b0 = r0.mulScalar(cylinder_radius);
+            const b1 = r1.mulScalar(cylinder_radius);
+            const t0 = b0.add(cone_base);
+            const t1 = b1.add(cone_base);
+            self.addTriangle(.{ b0, b1, t1 }, .{ r0, r1, r1 }, color);
+            self.addTriangle(.{ b0, t1, t0 }, .{ r0, r1, r0 }, color);
+
+            // cylinder cap at the origin
+            self.addTriangle(.{ Vec3f.zero, b1, b0 }, .{ back, back, back }, color);
+
+            // cone side
+            const c0 = r0.mulScalar(cone_radius).add(cone_base);
+            const c1 = r1.mulScalar(cone_radius).add(cone_base);
+            self.addTriangle(
+                .{ c0, c1, tip },
+                .{ coneNormal(r0, dir), coneNormal(r1, dir), coneNormal(r_mid, dir) },
+                color,
+            );
+
+            // cone base
+            self.addTriangle(.{ cone_base, c1, c0 }, .{ back, back, back }, color);
+        }
+    }
+
+    fn radial(u: Vec3f, v: Vec3f, segment: f32) Vec3f {
+        const angle = segment * (2.0 * std.math.pi / @as(f32, num_segments));
+        return u.mulScalar(@cos(angle)).add(v.mulScalar(@sin(angle)));
+    }
+
+    fn coneNormal(r: Vec3f, dir: Vec3f) Vec3f {
+        return r.mulScalar(cone_length).add(dir.mulScalar(cone_radius)).unit();
+    }
+
+    fn addTriangle(self: *AxesGeometry, positions: [3]Vec3f, normals: [3]Vec3f, color: Vec3f) void {
+        for (positions, normals) |p, n| {
+            self.positions[self.len] = p;
+            self.normals[self.len] = n;
+            self.emissive_colors[self.len] = color;
+            self.len += 1;
+        }
+    }
+};
 
 pub fn main(init: std.process.Init) !void {
     const gpa = init.gpa;
@@ -47,27 +133,25 @@ pub fn main(init: std.process.Init) !void {
     zglfw.swapInterval(1);
 
     try zopengl.loadCoreProfile(zglfw.getProcAddress, 4, 1);
+    gl.enable(gl.DEPTH_TEST);
 
-    var uber_mat_cache = UberMaterialCache.init(gpa);
-    defer uber_mat_cache.deinit();
+    var uber_material_cache = UberMaterialCache.init(gpa);
+    defer uber_material_cache.deinit();
 
-    const positions = [_]math.Vec3f{
-        math.Vec3f.init(0, 0, 0), math.Vec3f.init(1, 0, 0),
-        math.Vec3f.init(0, 0, 0), math.Vec3f.init(0, 1, 0),
-        math.Vec3f.init(0, 0, 0), math.Vec3f.init(0, 0, 1),
-    };
+    // TODO: REMOVE
+    const uber_key = UberMaterialKey{};
+    const uber_prog = try uber_material_cache.getOrPut(uber_key);
+    const uber_mat = UberMaterial.init(uber_key, uber_prog);
+    try uber_mat.bind();
 
-    const colors = [_]math.Vec4f{
-        math.Vec4f.init(1, 0, 0, 1), math.Vec4f.init(1, 0, 0, 1),
-        math.Vec4f.init(0, 1, 0, 1), math.Vec4f.init(0, 1, 0, 1),
-        math.Vec4f.init(0, 0, 1, 1), math.Vec4f.init(0, 0, 1, 1),
-    };
+    const axes = AxesGeometry.init();
 
     var mesh_builder = MeshBuilder.init();
     defer mesh_builder.deinit();
-    mesh_builder.setPositions(&positions);
-    mesh_builder.setColors(&colors);
-    var mesh = try mesh_builder.build(gpa);
+    mesh_builder.setPositions(&axes.positions);
+    mesh_builder.setNormals(&axes.normals);
+    mesh_builder.setEmissiveColors(&axes.emissive_colors);
+    var mesh = try mesh_builder.build(gpa, &uber_material_cache);
     defer mesh.deinit();
 
     var flycam = FlyCam.init(
@@ -80,7 +164,7 @@ pub fn main(init: std.process.Init) !void {
 
     const exe_dir = try std.process.executableDirPathAlloc(init.io, arena);
     const scene_path = try std.fs.path.join(arena, &.{ exe_dir, "mesh", "test_scene.glb" });
-    var hier = try gltf.load(gpa, arena, scene_path);
+    var hier = try gltf.load(gpa, arena, &uber_material_cache, scene_path);
     for (0..hier.len) |i| {
         std.log.info("hier[{d}]", .{i});
         std.log.info("    name = {s}", .{hier.names.items[i] orelse "(unamed)"});
@@ -143,6 +227,8 @@ pub fn main(init: std.process.Init) !void {
 
         const color = [_]f32{ 0.0, 0.0, 0.0, 1.0 };
         gl.clearBufferfv(gl.COLOR, 0, &color);
+        const depth = [_]f32{1.0};
+        gl.clearBufferfv(gl.DEPTH, 0, &depth);
 
         try mesh.drawArrays(.{
             .camera_mat = flycam.camera_mat,

@@ -178,9 +178,14 @@ pub fn deinit(self: *Program) void {
     self.* = undefined;
 }
 
+pub fn setUniformInt(self: Program, name: []const u8, value: i32) !void {
+    const active_var = try self.getActiveUniform(name);
+    gl.uniform1i(active_var.loc, value);
+}
+
 pub fn setUniformFloat(self: Program, name: []const u8, value: f32) !void {
     const active_var = try self.getActiveUniform(name);
-    gl.uniform1fv(active_var.loc, 1, @ptrCast(&value));
+    gl.uniform1f(active_var.loc, value);
 }
 
 pub fn setUniformVec2f(self: Program, name: []const u8, value: Vec2f) !void {
