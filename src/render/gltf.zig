@@ -121,31 +121,31 @@ fn buildMesh(
                     builder.setPositions(positions);
                 },
                 c.cgltf_attribute_type_normal => {
-                    std.log.err("    normal[{d}]", .{attrib.index});
+                    std.log.info("    normal[{d}]", .{attrib.index});
                     logAccessor(attrib.data);
                 },
                 c.cgltf_attribute_type_tangent => {
-                    std.log.err("    tangent[{d}]", .{attrib.index});
+                    std.log.info("    tangent[{d}]", .{attrib.index});
                     logAccessor(attrib.data);
                 },
                 c.cgltf_attribute_type_texcoord => {
-                    std.log.err("    texcoord[{d}]", .{attrib.index});
+                    std.log.info("    texcoord[{d}]", .{attrib.index});
                     logAccessor(attrib.data);
                 },
                 c.cgltf_attribute_type_color => {
-                    std.log.err("    color[{d}]", .{attrib.index});
+                    std.log.info("    color[{d}]", .{attrib.index});
                     logAccessor(attrib.data);
                 },
                 c.cgltf_attribute_type_joints => {
-                    std.log.err("    joints[{d}]", .{attrib.index});
+                    std.log.info("    joints[{d}]", .{attrib.index});
                     logAccessor(attrib.data);
                 },
                 c.cgltf_attribute_type_weights => {
-                    std.log.err("    weights[{d}]", .{attrib.index});
+                    std.log.info("    weights[{d}]", .{attrib.index});
                     logAccessor(attrib.data);
                 },
                 c.cgltf_attribute_type_custom => {
-                    std.log.err("    custom[{d}]", .{attrib.index});
+                    std.log.info("    custom[{d}]", .{attrib.index});
                     logAccessor(attrib.data);
                 },
                 else => unreachable,

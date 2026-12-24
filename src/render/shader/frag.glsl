@@ -7,7 +7,7 @@
 // No lighting at all, solid color
 //
 
-#version 410 core
+/*%%HEADER%%*/
 
 in vec4 frag_color;
 out vec4 out_color;

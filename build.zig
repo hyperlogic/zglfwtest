@@ -117,7 +117,7 @@ pub fn build(b: *std.Build) void {
     b.installArtifact(exe);
 
     // copy required assets into zig-out/bin/
-    for ([_][]const u8{ "mesh", "src/shader" }) |dir| {
+    for ([_][]const u8{"mesh"}) |dir| {
         b.installDirectory(.{
             .source_dir = b.path(dir),
             .install_dir = .bin,

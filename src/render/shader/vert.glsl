@@ -7,7 +7,7 @@
 // No lighting at all, solid color
 //
 
-#version 410 core
+/*%%HEADER%%*/
 
 uniform mat4 model_view_proj_mat;
 

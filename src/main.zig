@@ -10,6 +10,8 @@ const MeshBuilder = render.MeshBuilder;
 const Mesh = render.Mesh;
 const FlyCam = @import("FlyCam.zig");
 const gltf = @import("render/gltf.zig");
+const uber = @import("render/uber_material.zig");
+const UberMaterialCache = uber.UberMaterialCache;
 
 var arena_buf: [10 * 1024 * 1024]u8 = undefined;
 var arena_fba: std.heap.FixedBufferAllocator = .init(&arena_buf);
@@ -45,6 +47,9 @@ pub fn main(init: std.process.Init) !void {
     zglfw.swapInterval(1);
 
     try zopengl.loadCoreProfile(zglfw.getProcAddress, 4, 1);
+
+    var uber_mat_cache = UberMaterialCache.init(gpa);
+    defer uber_mat_cache.deinit();
 
     const positions = [_]math.Vec3f{
         math.Vec3f.init(0, 0, 0), math.Vec3f.init(1, 0, 0),

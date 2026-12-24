@@ -13,8 +13,8 @@ const Mat4f = math.Mat4f;
 
 const MeshBuilder = @This();
 
-const vert_shader_source = @embedFile("../shader/vert.glsl");
-const frag_shader_source = @embedFile("../shader/frag.glsl");
+const vert_shader_source = @embedFile("shader/vert.glsl");
+const frag_shader_source = @embedFile("shader/frag.glsl");
 
 position_buffer: ?gl.Uint = null,
 uv_buffer: ?gl.Uint = null,
