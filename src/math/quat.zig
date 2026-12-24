@@ -972,3 +972,93 @@ test "Quat rotate" {
         try std.testing.expect(actual_to.fuzzyEqual(to, eps));
     }
 }
+
+test "Quat initMat3 with scale" {
+    const Vec3f = Vec3(f32);
+    const eps: f32 = 0.0001;
+    const s = Vec3f.init(2.0, 3.0, 0.5);
+    const axis = Vec3f.init(1.0, 2.0, 3.0);
+    for ([_]f32{ 0.0, 0.5, 1.5, 3.0, 4.5, 6.0 }) |angle| {
+        const expected = Quatf.initAxisAngle(axis, angle);
+
+        // scale is removed
+        const m = Mat3(f32).initRotScale(expected, s);
+        try std.testing.expect(expected.fuzzyEqual(Quatf.initMat3(m), eps));
+
+        // left handed matrix, the reflection is removed from the x axis
+        const flipped = Mat3(f32).initRotScale(expected, Vec3f.init(-s.x, s.y, s.z));
+        try std.testing.expect(expected.fuzzyEqual(Quatf.initMat3(flipped), eps));
+    }
+}
+
+test "Quat initVectors antiparallel" {
+    const Vec3f = Vec3(f32);
+    const eps: f32 = 0.0001;
+    const cases = [_]Vec3f{
+        Vec3f.x_axis,
+        Vec3f.y_axis,
+        Vec3f.z_axis,
+        Vec3f.init(1, 2, 3),
+        Vec3f.init(-3, 2, 1),
+    };
+    for (cases) |from| {
+        // the axis is arbitrary, so check the resulting rotation instead of the quat.
+        const q = Quatf.initVectors(from, from.neg());
+        try std.testing.expectApproxEqAbs(@as(f32, 1.0), q.len(), eps);
+        try std.testing.expect(q.rotate(from).fuzzyEqual(from.neg(), eps));
+    }
+}
+
+test "Quat initVectors non-unit" {
+    const Vec3f = Vec3(f32);
+    const eps: f32 = 0.0001;
+    const from = Vec3f.init(1, 2, 3);
+    const to = Vec3f.init(-4, 1, 0.5);
+    const q = Quatf.initVectors(from, to);
+    try std.testing.expectApproxEqAbs(@as(f32, 1.0), q.len(), eps);
+    try std.testing.expect(q.rotate(from.unit()).fuzzyEqual(to.unit(), eps));
+}
+
+test "Quat slerp endpoints and shortest arc" {
+    const Vec3f = Vec3(f32);
+    const eps: f32 = 0.0001;
+    const a = Quatf.initAxisAngle(Vec3f.y_axis, 0.2);
+    const b = Quatf.initAxisAngle(Vec3f.y_axis, 1.2);
+    const mid = Quatf.initAxisAngle(Vec3f.y_axis, 0.7);
+
+    try std.testing.expect(a.slerp(b, 0.0).fuzzyEqual(a, eps));
+    try std.testing.expect(a.slerp(b, 1.0).fuzzyEqual(b, eps));
+
+    // b and -b are the same rotation, so both should take the short way around.
+    try std.testing.expect(a.slerp(b, 0.5).fuzzyEqual(mid, eps));
+    try std.testing.expect(a.slerp(b.neg(), 0.5).fuzzyEqual(mid, eps));
+
+    // identical quats must not divide by sin(0)
+    try std.testing.expect(a.slerp(a, 0.5).fuzzyEqual(a, eps));
+}
+
+test "Quat extractSwingTwist with swing" {
+    const Vec3f = Vec3(f32);
+    const eps: f32 = 0.0001;
+    const expected_swing = Quatf.initAxisAngle(Vec3f.x_axis, 0.6);
+    const expected_twist = Quatf.initAxisAngle(Vec3f.y_axis, 1.1);
+    const q = expected_swing.mul(expected_twist);
+
+    // twist axis does not need to be unit length
+    const swing, const twist = q.extractSwingTwist(Vec3f.init(0, 2, 0));
+    try std.testing.expect(swing.fuzzyEqual(expected_swing, eps));
+    try std.testing.expect(twist.fuzzyEqual(expected_twist, eps));
+}
+
+test "Quat extractAxisAngle identity" {
+    const axis, const angle = Quatf.identity.extractAxisAngle();
+    // axis is arbitrary, but must be unit length
+    try std.testing.expectApproxEqAbs(@as(f32, 1.0), axis.len(), 1e-5);
+    try std.testing.expectEqual(@as(f32, 0.0), angle);
+}
+
+test "Quat format" {
+    var buf: [64]u8 = undefined;
+    const actual = try std.fmt.bufPrint(&buf, "{f}", .{Quatf.init(1.0, -2.5, 3.25, 0.0)});
+    try std.testing.expectEqualStrings("(1.000, -2.500, 3.250, 0.000)", actual);
+}

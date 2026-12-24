@@ -40,6 +40,29 @@ frag_shader: gl.Uint = 0,
 uniform_map: OwnedStringHashMap(ActiveVar),
 attrib_map: OwnedStringHashMap(ActiveVar),
 
+/// Returns a copy of `source` with every occurrence of each macro's name replaced by its value.
+/// Expanded values are not scanned again. If several names match at the same position, the
+/// earliest in `macros` wins. Caller owns the returned slice.
+fn expandMacros(allocator: std.mem.Allocator, source: []const u8, macros: []const Macro) ![]u8 {
+    var result: std.ArrayList(u8) = .empty;
+    errdefer result.deinit(allocator);
+
+    var i: usize = 0;
+    outer: while (i < source.len) {
+        for (macros) |macro| {
+            std.debug.assert(macro.name.len > 0);
+            if (std.mem.startsWith(u8, source[i..], macro.name)) {
+                try result.appendSlice(allocator, macro.value);
+                i += macro.name.len;
+                continue :outer;
+            }
+        }
+        try result.append(allocator, source[i]);
+        i += 1;
+    }
+    return result.toOwnedSlice(allocator);
+}
+
 pub fn init(allocator: std.mem.Allocator, src: SourceCode) !Program {
     var self = Program{
         .allocator = allocator,
@@ -66,16 +89,22 @@ pub fn init(allocator: std.mem.Allocator, src: SourceCode) !Program {
     @memcpy(macro_buf[num_macros..][0..src.macros.len], src.macros);
     num_macros += src.macros.len;
 
-    // const expanded = try expandMacros(allocator, source.vert, macro_buf[0..n]);
+    const macros = macro_buf[0..num_macros];
 
-    self.vert_shader = try util.compileShader(src.vert, gl.VERTEX_SHADER);
+    const vert_src = try expandMacros(allocator, src.vert, macros);
+    defer allocator.free(vert_src);
+    self.vert_shader = try util.compileShader(vert_src, gl.VERTEX_SHADER);
     errdefer gl.deleteShader(self.vert_shader);
 
-    self.frag_shader = try util.compileShader(src.frag, gl.FRAGMENT_SHADER);
+    const frag_src = try expandMacros(allocator, src.frag, macros);
+    defer allocator.free(frag_src);
+    self.frag_shader = try util.compileShader(frag_src, gl.FRAGMENT_SHADER);
     errdefer gl.deleteShader(self.frag_shader);
 
     if (src.geom) |s| {
-        self.geom_shader = try util.compileShader(s, gl.GEOMETRY_SHADER);
+        const geom_src = try expandMacros(allocator, s, macros);
+        defer allocator.free(geom_src);
+        self.geom_shader = try util.compileShader(geom_src, gl.GEOMETRY_SHADER);
         errdefer gl.deleteShader(self.geom_shader);
     }
 
@@ -149,10 +178,6 @@ pub fn deinit(self: *Program) void {
     self.* = undefined;
 }
 
-pub fn addMacro(self: Program, key: []const u8, value: []const u8) !void {
-    self.macros.push(key, value);
-}
-
 pub fn setUniformFloat(self: Program, name: []const u8, value: f32) !void {
     const active_var = try self.getActiveUniform(name);
     gl.uniform1fv(active_var.loc, 1, @ptrCast(&value));
@@ -205,4 +230,33 @@ pub fn bind(self: Program) void {
 
 test {
     std.testing.refAllDecls(@This());
+}
+
+test "Program expandMacros" {
+    const allocator = std.testing.allocator;
+    const macros = [_]Macro{
+        .{ .name = "/*%%HEADER%%*/", .value = "#version 460" },
+        .{ .name = "COUNT", .value = "4" },
+        .{ .name = "NESTED", .value = "COUNT" },
+        .{ .name = "GONE", .value = "" },
+    };
+    const cases = [_]struct { []const u8, []const u8 }{
+        // source, expected
+        .{ "", "" },
+        .{ "void main() {}", "void main() {}" },
+        .{ "/*%%HEADER%%*/\nvoid main() {}", "#version 460\nvoid main() {}" },
+        .{ "int a[COUNT]; int b = COUNT", "int a[4]; int b = 4" },
+        .{ "COUNTCOUNT", "44" },
+        .{ "aGONEb", "ab" },
+        // values are not expanded again
+        .{ "NESTED", "COUNT" },
+        // partial match at the end of the source
+        .{ "COUN", "COUN" },
+    };
+    for (cases) |case| {
+        const source, const expected = case;
+        const actual = try expandMacros(allocator, source, &macros);
+        defer allocator.free(actual);
+        try std.testing.expectEqualStrings(expected, actual);
+    }
 }

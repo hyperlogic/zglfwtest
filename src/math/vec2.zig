@@ -249,3 +249,23 @@ test "Vec2 fuzzyEqual" {
     try std.testing.expect(!a.fuzzyEqual(a_p_large_eps_y, eps));
     try std.testing.expect(!a.fuzzyEqual(a_s_large_eps_y, eps));
 }
+
+test "Vec2 splat" {
+    try std.testing.expectEqual(Vec2f.init(3.0, 3.0), Vec2f.splat(3.0));
+}
+
+test "Vec2 clampLen" {
+    const a = Vec2f.init(3.0, 4.0);
+    // longer than max, direction is preserved
+    try std.testing.expect(a.clampLen(1.0).fuzzyEqual(Vec2f.init(0.6, 0.8), 1e-5));
+    // at or below max, unchanged
+    try std.testing.expectEqual(a, a.clampLen(5.0));
+    try std.testing.expectEqual(a, a.clampLen(10.0));
+    try std.testing.expectEqual(Vec2f.zero, Vec2f.zero.clampLen(1.0));
+}
+
+test "Vec2 format" {
+    var buf: [64]u8 = undefined;
+    const actual = try std.fmt.bufPrint(&buf, "{f}", .{Vec2f.init(1.0, -2.5)});
+    try std.testing.expectEqualStrings("(1.000, -2.500)", actual);
+}

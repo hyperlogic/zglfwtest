@@ -32,7 +32,7 @@ pub fn Xform(comptime T: type) type {
         }
 
         pub fn initTrans(trans: Vec3(T)) Self {
-            return Self.init(trans, Quat(T).indentity, 1.0);
+            return Self.init(trans, Quat(T).identity, 1.0);
         }
 
         pub fn initTransScale(trans: Vec3(T), scale: T) Self {
@@ -43,4 +43,30 @@ pub fn Xform(comptime T: type) type {
             return Self.init(trans, rot, 1.0);
         }
     };
+}
+
+test "Xform compiles" {
+    std.testing.refAllDecls(Xformf);
+}
+
+test "Xform init" {
+    const trans = Vec3(f32).init(1, 2, 3);
+    const rot = Quat(f32).initAxisAngle(Vec3(f32).y_axis, 0.5);
+    const zero = Vec3(f32).zero;
+    const identity = Quat(f32).identity;
+
+    const cases = [_]struct { Xformf, Vec3(f32), Quat(f32), f32 }{
+        .{ Xformf.init(trans, rot, 2), trans, rot, 2 },
+        .{ Xformf.initRot(rot), zero, rot, 1 },
+        .{ Xformf.initRotScale(rot, 2), zero, rot, 2 },
+        .{ Xformf.initTrans(trans), trans, identity, 1 },
+        .{ Xformf.initTransScale(trans, 2), trans, identity, 2 },
+        .{ Xformf.initTransRot(trans, rot), trans, rot, 1 },
+    };
+    for (cases) |case| {
+        const actual, const expected_trans, const expected_rot, const expected_scale = case;
+        try std.testing.expectEqual(expected_trans, actual.trans);
+        try std.testing.expectEqual(expected_rot, actual.rot);
+        try std.testing.expectEqual(expected_scale, actual.scale);
+    }
 }

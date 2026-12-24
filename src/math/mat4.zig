@@ -256,3 +256,184 @@ pub fn Mat4(comptime T: type) type {
 test "Mat4 compiles" {
     std.testing.refAllDecls(Mat4(f32));
 }
+
+fn _testExpectMat4(expected: Mat4f, actual: Mat4f) !void {
+    const eps: f32 = 0.0001;
+    const pass = expected.x.fuzzyEqual(actual.x, eps) and
+        expected.y.fuzzyEqual(actual.y, eps) and
+        expected.z.fuzzyEqual(actual.z, eps) and
+        expected.w.fuzzyEqual(actual.w, eps);
+    if (!pass) {
+        std.debug.print("expected = {f}, actual = {f}\n", .{ expected, actual });
+    }
+    try std.testing.expect(pass);
+}
+
+fn _testExpectVec3(expected: Vec3(f32), actual: Vec3(f32)) !void {
+    const pass = expected.fuzzyEqual(actual, 0.0001);
+    if (!pass) {
+        std.debug.print("expected = {f}, actual = {f}\n", .{ expected, actual });
+    }
+    try std.testing.expect(pass);
+}
+
+// columns are (1, 2, 3, 4), (5, 6, 7, 8), (9, 10, 11, 12), (13, 14, 15, 16)
+fn _testMat4() Mat4f {
+    const Vec4f = Vec4(f32);
+    return Mat4f.init(Vec4f.init(1, 2, 3, 4), Vec4f.init(5, 6, 7, 8), Vec4f.init(9, 10, 11, 12), Vec4f.init(13, 14, 15, 16));
+}
+
+test "Mat4 splat" {
+    const v = Vec4(f32).init(2, 2, 2, 2);
+    try std.testing.expectEqual(Mat4f.init(v, v, v, v), Mat4f.splat(2));
+}
+
+test "Mat4 init from trans, rot & scale" {
+    const Vec3f = Vec3(f32);
+    const Vec4f = Vec4(f32);
+    const t = Vec3f.init(5, 6, 7);
+    const s = Vec3f.init(2, 3, 4);
+    // 90 about z: x -> y, y -> -x, z -> z
+    const r = Quat(f32).initAxisAngle(Vec3f.z_axis, std.math.pi / 2.0);
+
+    const no_trans = Vec4f.init(0, 0, 0, 1);
+    const trans = Vec4f.init(5, 6, 7, 1);
+
+    const cases = [_]struct { Mat4f, Mat4f }{
+        // expected, actual
+        .{ Mat4f.init(Vec4f.init(0, 1, 0, 0), Vec4f.init(-1, 0, 0, 0), Vec4f.init(0, 0, 1, 0), no_trans), Mat4f.initRot(r) },
+        .{ Mat4f.init(Vec4f.init(0, 2, 0, 0), Vec4f.init(-3, 0, 0, 0), Vec4f.init(0, 0, 4, 0), no_trans), Mat4f.initRotScale(r, s) },
+        .{ Mat4f.init(Vec4f.init(0, 2, 0, 0), Vec4f.init(-2, 0, 0, 0), Vec4f.init(0, 0, 2, 0), no_trans), Mat4f.initRotUniformScale(r, 2) },
+        .{ Mat4f.init(Vec4f.init(2, 0, 0, 0), Vec4f.init(0, 3, 0, 0), Vec4f.init(0, 0, 4, 0), no_trans), Mat4f.initScale(s) },
+        .{ Mat4f.init(Vec4f.init(2, 0, 0, 0), Vec4f.init(0, 2, 0, 0), Vec4f.init(0, 0, 2, 0), no_trans), Mat4f.initUniformScale(2) },
+        .{ Mat4f.init(Vec4f.init(1, 0, 0, 0), Vec4f.init(0, 1, 0, 0), Vec4f.init(0, 0, 1, 0), trans), Mat4f.initTrans(t) },
+        .{ Mat4f.init(Vec4f.init(0, 1, 0, 0), Vec4f.init(-1, 0, 0, 0), Vec4f.init(0, 0, 1, 0), trans), Mat4f.initTransRot(t, r) },
+        .{ Mat4f.init(Vec4f.init(0, 2, 0, 0), Vec4f.init(-3, 0, 0, 0), Vec4f.init(0, 0, 4, 0), trans), Mat4f.initTransRotScale(t, r, s) },
+        .{ Mat4f.init(Vec4f.init(0, 2, 0, 0), Vec4f.init(-2, 0, 0, 0), Vec4f.init(0, 0, 2, 0), trans), Mat4f.initTransRotUniformScale(t, r, 2) },
+        .{ Mat4f.init(Vec4f.init(2, 0, 0, 0), Vec4f.init(0, 3, 0, 0), Vec4f.init(0, 0, 4, 0), trans), Mat4f.initTransScale(t, s) },
+    };
+    for (cases) |case| {
+        const expected, const actual = case;
+        try _testExpectMat4(expected, actual);
+    }
+}
+
+test "Mat4 initPerspective" {
+    const Vec3f = Vec3(f32);
+    // 90 degree fovy, so at distance d the half height is d and the half width is 2d.
+    const m = Mat4f.initPerspective(std.math.pi / 2.0, 2.0, 1.0, 10.0);
+
+    // view space looks down -z, near and far map to -1 and 1
+    try _testExpectVec3(Vec3f.init(0, 0, -1), m.xformPoint(Vec3f.init(0, 0, -1)));
+    try _testExpectVec3(Vec3f.init(0, 0, 1), m.xformPoint(Vec3f.init(0, 0, -10)));
+
+    // frustum corners
+    try _testExpectVec3(Vec3f.init(1, 1, -1), m.xformPoint(Vec3f.init(2, 1, -1)));
+    try _testExpectVec3(Vec3f.init(-1, -1, 1), m.xformPoint(Vec3f.init(-20, -10, -10)));
+}
+
+test "Mat4 initOrtho" {
+    const Vec3f = Vec3(f32);
+    const m = Mat4f.initOrtho(-1, 3, 2, 8, 1, 10);
+
+    // opposite corners and center of the view volume
+    try _testExpectVec3(Vec3f.init(-1, -1, -1), m.xformPoint(Vec3f.init(-1, 2, -1)));
+    try _testExpectVec3(Vec3f.init(1, 1, 1), m.xformPoint(Vec3f.init(3, 8, -10)));
+    try _testExpectVec3(Vec3f.zero, m.xformPoint(Vec3f.init(1, 5, -5.5)));
+}
+
+test "Mat4 mul" {
+    const Vec3f = Vec3(f32);
+    const Vec4f = Vec4(f32);
+    const a = _testMat4();
+
+    try _testExpectMat4(a, a.mul(Mat4f.identity));
+    try _testExpectMat4(a, Mat4f.identity.mul(a));
+
+    const b = Mat4f.init(Vec4f.init(1, 0, 0, 1), Vec4f.init(0, 2, 0, 0), Vec4f.init(0, 1, -1, 0), Vec4f.init(1, 0, 1, 0));
+    const expected = Mat4f.init(Vec4f.init(14, 16, 18, 20), Vec4f.init(10, 12, 14, 16), Vec4f.init(-4, -4, -4, -4), Vec4f.init(10, 12, 14, 16));
+    try _testExpectMat4(expected, a.mul(b));
+
+    // right hand side is applied first
+    const t = Mat4f.initTrans(Vec3f.init(1, 2, 3));
+    const s = Mat4f.initUniformScale(2);
+    try _testExpectVec3(Vec3f.init(3, 4, 5), t.mul(s).xformPoint(Vec3f.one));
+    try _testExpectVec3(Vec3f.init(4, 6, 8), s.mul(t).xformPoint(Vec3f.one));
+}
+
+test "Mat4 transpose" {
+    const Vec4f = Vec4(f32);
+    const m = _testMat4();
+    const expected = Mat4f.init(Vec4f.init(1, 5, 9, 13), Vec4f.init(2, 6, 10, 14), Vec4f.init(3, 7, 11, 15), Vec4f.init(4, 8, 12, 16));
+    try std.testing.expectEqual(expected, m.transpose());
+    try std.testing.expectEqual(m, m.transpose().transpose());
+}
+
+test "Mat4 orthoInverse" {
+    const Vec3f = Vec3(f32);
+    const r = Quat(f32).initAxisAngle(Vec3f.init(1, 2, 3), 0.7);
+    const m = Mat4f.initTransRot(Vec3f.init(5, -6, 7), r);
+    const inv = m.orthoInverse();
+    try _testExpectMat4(Mat4f.identity, m.mul(inv));
+    try _testExpectMat4(Mat4f.identity, inv.mul(m));
+}
+
+test "Mat4 extractTransRotScale" {
+    const Vec3f = Vec3(f32);
+    const eps: f32 = 0.0001;
+    const t = Vec3f.init(5, -6, 7);
+    const r = Quat(f32).initAxisAngle(Vec3f.init(1, 2, 3), 0.7);
+    const s = Vec3f.init(2, 3, 0.5);
+    const m = Mat4f.initTransRotScale(t, r, s);
+
+    try _testExpectVec3(t, m.extractTrans());
+    try std.testing.expect(m.extractRot().fuzzyEqual(r, eps));
+    try _testExpectVec3(s, m.extractScale());
+
+    const trans, const rot, const scale = m.extractTransRotScale();
+    try _testExpectVec3(t, trans);
+    try std.testing.expect(rot.fuzzyEqual(r, eps));
+    try _testExpectVec3(s, scale);
+}
+
+test "Mat4 extractRow" {
+    const Vec4f = Vec4(f32);
+    const m = _testMat4();
+    try std.testing.expectEqual(Vec4f.init(1, 5, 9, 13), m.extractRow0());
+    try std.testing.expectEqual(Vec4f.init(2, 6, 10, 14), m.extractRow1());
+    try std.testing.expectEqual(Vec4f.init(3, 7, 11, 15), m.extractRow2());
+    try std.testing.expectEqual(Vec4f.init(4, 8, 12, 16), m.extractRow3());
+}
+
+test "Mat4 extractMat3" {
+    const Vec3f = Vec3(f32);
+    const expected = Mat3(f32).init(Vec3f.init(1, 2, 3), Vec3f.init(5, 6, 7), Vec3f.init(9, 10, 11));
+    try std.testing.expectEqual(expected, _testMat4().extractMat3());
+}
+
+test "Mat4 xformPoint, xformPointOrtho & xformVec" {
+    const Vec3f = Vec3(f32);
+    const r = Quat(f32).initAxisAngle(Vec3f.z_axis, std.math.pi / 2.0);
+    const m = Mat4f.initTransRotScale(Vec3f.init(5, 6, 7), r, Vec3f.init(2, 3, 4));
+    const v = Vec3f.init(1, 2, 3);
+
+    // scale -> (2, 6, 12), rotate -> (-6, 2, 12), translate -> (-1, 8, 19)
+    try _testExpectVec3(Vec3f.init(-1, 8, 19), m.xformPoint(v));
+    try _testExpectVec3(Vec3f.init(-1, 8, 19), m.xformPointOrtho(v));
+    // vectors ignore translation
+    try _testExpectVec3(Vec3f.init(-6, 2, 12), m.xformVec(v));
+
+    // xformPoint divides by w
+    var p = Mat4f.identity;
+    p.w.w = 2;
+    try _testExpectVec3(Vec3f.init(0.5, 1, 1.5), p.xformPoint(v));
+}
+
+test "Mat4 format" {
+    var buf: [256]u8 = undefined;
+    const actual = try std.fmt.bufPrint(&buf, "{f}", .{Mat4f.identity});
+    try std.testing.expectEqualStrings(
+        "((1.000, 0.000, 0.000, 0.000), (0.000, 1.000, 0.000, 0.000), (0.000, 0.000, 1.000, 0.000), (0.000, 0.000, 0.000, 1.000))",
+        actual,
+    );
+}

@@ -279,3 +279,18 @@ test "Vec4 fuzzyEqual" {
     try std.testing.expect(!a.fuzzyEqual(a_p_large_eps_w, eps));
     try std.testing.expect(!a.fuzzyEqual(a_s_large_eps_w, eps));
 }
+
+test "Vec4 splat" {
+    try std.testing.expectEqual(Vec4f.init(3.0, 3.0, 3.0, 3.0), Vec4f.splat(3.0));
+}
+
+test "Vec4 initVec3" {
+    const v = Vec3(f32).init(1.0, 2.0, 3.0);
+    try std.testing.expectEqual(Vec4f.init(1.0, 2.0, 3.0, 4.0), Vec4f.initVec3(v, 4.0));
+}
+
+test "Vec4 format" {
+    var buf: [64]u8 = undefined;
+    const actual = try std.fmt.bufPrint(&buf, "{f}", .{Vec4f.init(1.0, -2.5, 3.25, 0.0)});
+    try std.testing.expectEqualStrings("(1.000, -2.500, 3.250, 0.000)", actual);
+}

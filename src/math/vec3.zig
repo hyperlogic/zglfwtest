@@ -280,3 +280,36 @@ test "Vec3 fuzzyEqual" {
     try std.testing.expect(!a.fuzzyEqual(a_p_large_eps_z, eps));
     try std.testing.expect(!a.fuzzyEqual(a_s_large_eps_z, eps));
 }
+
+test "Vec3 initVec4" {
+    const v = Vec4(f32).init(1.0, 2.0, 3.0, 4.0);
+    try std.testing.expectEqual(Vec3f.init(1.0, 2.0, 3.0), Vec3f.initVec4(v));
+}
+
+test "Vec3 splat" {
+    try std.testing.expectEqual(Vec3f.init(3.0, 3.0, 3.0), Vec3f.splat(3.0));
+}
+
+test "Vec3 cross" {
+    const eps: f32 = 1e-5;
+
+    // right handed basis
+    try std.testing.expect(Vec3f.x_axis.cross(Vec3f.y_axis).fuzzyEqual(Vec3f.z_axis, eps));
+    try std.testing.expect(Vec3f.y_axis.cross(Vec3f.z_axis).fuzzyEqual(Vec3f.x_axis, eps));
+    try std.testing.expect(Vec3f.z_axis.cross(Vec3f.x_axis).fuzzyEqual(Vec3f.y_axis, eps));
+
+    const a = Vec3f.init(1.0, 2.0, 3.0);
+    const b = Vec3f.init(4.0, 5.0, 7.0);
+    const c = a.cross(b);
+    try std.testing.expect(c.fuzzyEqual(Vec3f.init(-1.0, 5.0, -3.0), eps));
+    try std.testing.expect(b.cross(a).fuzzyEqual(c.neg(), eps));
+
+    // parallel
+    try std.testing.expect(a.cross(a.mulScalar(2.0)).fuzzyEqual(Vec3f.zero, eps));
+}
+
+test "Vec3 format" {
+    var buf: [64]u8 = undefined;
+    const actual = try std.fmt.bufPrint(&buf, "{f}", .{Vec3f.init(1.0, -2.5, 3.25)});
+    try std.testing.expectEqualStrings("(1.000, -2.500, 3.250)", actual);
+}
