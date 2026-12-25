@@ -175,12 +175,17 @@ fn buildMesh(
     return null;
 }
 
+pub const LoadResult = struct {
+    hierarchy: Hierarchy,
+    meshes: std.ArrayList(Mesh),
+};
+
 pub fn load(
     gpa: std.mem.Allocator,
     arena: std.mem.Allocator,
     uber_material_cache: *UberMaterialCache,
     filename: []const u8,
-) !Hierarchy {
+) !LoadResult {
     const options = std.mem.zeroes(c.cgltf_options);
     var data: [*c]c.cgltf_data = null;
     const filename_z = try arena.dupeSentinel(u8, filename, 0);
@@ -214,6 +219,9 @@ pub fn load(
         try buildHierarchy(&hier, &node_to_idx_map, gltf_node);
     }
 
+    const num_meshes: usize = data.*.meshes_count;
+    const meshes = try std.ArrayList(Mesh).initCapacity(gpa, num_meshes);
+
     for (0..hier.len) |i| {
         const gltf_node = scene.*.nodes[i];
         const mesh = gltf_node.*.mesh;
@@ -233,5 +241,8 @@ pub fn load(
         if (maybe_m) |*m| m.deinit();
     }
 
-    return hier;
+    return .{
+        .hierarchy = hier,
+        .meshes = meshes,
+    };
 }

@@ -15,7 +15,7 @@ const Mat4f = math.Mat4f;
 
 vao: Vao,
 uber_mat: UberMaterial,
-draw_count: usize,
+draw_count: usize, // number of indices if there is an element buffer, otherwise number of vertices
 
 pub fn init(vao: Vao, uber_mat: UberMaterial, draw_count: usize) Mesh {
     return Mesh{ .vao = vao, .uber_mat = uber_mat, .draw_count = draw_count };
@@ -28,6 +28,17 @@ pub fn deinit(self: *Mesh) void {
 }
 
 pub fn drawArrays(self: Mesh, r_params: RenderParams, l_params: LightingParams) !void {
+    try self.bind(r_params, l_params);
+    gl.drawArrays(gl.TRIANGLES, 0, @intCast(self.draw_count));
+}
+
+pub fn drawElements(self: Mesh, r_params: RenderParams, l_params: LightingParams) !void {
+    std.debug.assert(self.vao.element_buffer != 0);
+    try self.bind(r_params, l_params);
+    gl.drawElements(gl.TRIANGLES, @intCast(self.draw_count), gl.UNSIGNED_INT, null);
+}
+
+fn bind(self: Mesh, r_params: RenderParams, l_params: LightingParams) !void {
     try self.uber_mat.bind();
     self.vao.bind();
 
@@ -57,8 +68,6 @@ pub fn drawArrays(self: Mesh, r_params: RenderParams, l_params: LightingParams) 
     } else {
         try self.uber_mat.prog.setUniformVec3f("light_ambient_color", l_params.ambient_color);
     }
-
-    gl.drawArrays(gl.TRIANGLES, 0, @intCast(self.draw_count));
 }
 
 test {

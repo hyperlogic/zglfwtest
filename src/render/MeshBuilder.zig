@@ -26,7 +26,8 @@ normal_buffer: ?gl.Uint = null,
 color_buffer: ?gl.Uint = null,
 emissive_color_buffer: ?gl.Uint = null,
 index_buffer: ?gl.Uint = null,
-draw_count: usize = 0,
+vertex_count: usize = 0,
+index_count: usize = 0,
 
 pub fn init() MeshBuilder {
     return MeshBuilder{};
@@ -46,7 +47,7 @@ pub fn setPositions(self: *MeshBuilder, positions: []const Vec3f) void {
         gl.deleteBuffers(1, &buffer);
     }
     self.position_buffer = util.createArrayBuffer(Vec3f, positions);
-    self.draw_count = positions.len;
+    self.vertex_count = positions.len;
 }
 
 pub fn setUvs(self: *MeshBuilder, uvs: []const Vec2f) void {
@@ -82,6 +83,7 @@ pub fn setIndices(self: *MeshBuilder, indices: []const u32) void {
         gl.deleteBuffers(1, &buffer);
     }
     self.index_buffer = util.createElementArrayBuffer(u32, indices);
+    self.index_count = indices.len;
 }
 
 pub fn build(self: *MeshBuilder, gpa: std.mem.Allocator, uber_material_cache: *UberMaterialCache) !Mesh {
@@ -127,12 +129,13 @@ pub fn build(self: *MeshBuilder, gpa: std.mem.Allocator, uber_material_cache: *U
     }
     self.emissive_color_buffer = null;
 
+    const draw_count = if (self.index_buffer != null) self.index_count else self.vertex_count;
     if (self.index_buffer) |buffer| {
         try vao.setElementBuffer(buffer);
     }
     self.index_buffer = null;
 
-    return Mesh.init(vao, uber_mat, self.draw_count);
+    return Mesh.init(vao, uber_mat, draw_count);
 }
 
 test {
