@@ -176,8 +176,16 @@ fn buildMesh(
 }
 
 pub const LoadResult = struct {
+    gpa: std.mem.Allocator,
     hierarchy: Hierarchy,
     meshes: std.ArrayList(Mesh),
+
+    pub fn deinit(self: *LoadResult) void {
+        for (self.meshes.items) |*mesh| {
+            mesh.deinit();
+        }
+        self.meshes.deinit(self.gpa);
+    }
 };
 
 pub fn load(
@@ -220,7 +228,7 @@ pub fn load(
     }
 
     const num_meshes: usize = data.*.meshes_count;
-    const meshes = try std.ArrayList(Mesh).initCapacity(gpa, num_meshes);
+    var meshes = try std.ArrayList(Mesh).initCapacity(gpa, num_meshes);
 
     for (0..hier.len) |i| {
         const gltf_node = scene.*.nodes[i];
@@ -238,10 +246,15 @@ pub fn load(
         const name: []const u8 = if (mesh.*.name != null) std.mem.span(mesh.*.name) else "<unnamed>";
         std.log.info("TODO: build mesh {s}", .{name});
         var maybe_m = try buildMesh(gpa, arena, uber_material_cache, mesh);
-        if (maybe_m) |*m| m.deinit();
+        if (maybe_m) |*m| {
+            m.hier = &hier;
+            m.hier_idx = i;
+            meshes.appendAssumeCapacity(m.*);
+        }
     }
 
     return .{
+        .gpa = gpa,
         .hierarchy = hier,
         .meshes = meshes,
     };

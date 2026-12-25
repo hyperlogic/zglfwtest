@@ -171,7 +171,7 @@ pub fn main(init: std.process.Init) !void {
     const exe_dir = try std.process.executableDirPathAlloc(init.io, arena);
     const scene_path = try std.fs.path.join(arena, &.{ exe_dir, "mesh", "test_scene.glb" });
     var load_result = try gltf.load(gpa, arena, &uber_material_cache, scene_path);
-    defer load_result.meshes.deinit(gpa);
+    defer load_result.deinit();
     const hier = &load_result.hierarchy;
     for (0..hier.len) |i| {
         std.log.info("hier[{d}]", .{i});

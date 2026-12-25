@@ -4,8 +4,9 @@ const gl = @import("zopengl").bindings;
 const Program = @import("Program.zig");
 const Vao = @import("Vao.zig");
 const render = @import("root.zig");
-const RenderParams = render.RenderParams;
+const Hierarchy = render.Hierarchy;
 const LightingParams = render.LightingParams;
+const RenderParams = render.RenderParams;
 const uber_material = @import("uber_material.zig");
 const UberMaterial = uber_material.UberMaterial;
 const Mesh = @This();
@@ -16,9 +17,15 @@ const Mat4f = math.Mat4f;
 vao: Vao,
 uber_mat: UberMaterial,
 draw_count: usize, // number of indices if there is an element buffer, otherwise number of vertices
+hier: ?*Hierarchy = null,
+hier_idx: usize = 0,
 
 pub fn init(vao: Vao, uber_mat: UberMaterial, draw_count: usize) Mesh {
-    return Mesh{ .vao = vao, .uber_mat = uber_mat, .draw_count = draw_count };
+    return Mesh{
+        .vao = vao,
+        .uber_mat = uber_mat,
+        .draw_count = draw_count,
+    };
 }
 
 pub fn deinit(self: *Mesh) void {
