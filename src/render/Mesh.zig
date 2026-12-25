@@ -52,10 +52,16 @@ fn bind(self: Mesh, r_params: RenderParams, l_params: LightingParams) !void {
     const view_mat = r_params.camera_mat.orthoInverse();
 
     try self.uber_mat.prog.setUniformVec3f("camera_pos", r_params.camera_mat.extractTrans());
-    try self.uber_mat.prog.setUniformMat4f("model_mat", Mat4f.identity);
+    if (self.hier) |hier| {
+        try self.uber_mat.prog.setUniformMat4f("model_mat", hier.abs_mats.items[self.hier_idx]);
+        const normal_mat = hier.abs_mats.items[self.hier_idx].extractMat3().inverse().transpose();
+        try self.uber_mat.prog.setUniformMat3f("normal_model_mat", normal_mat);
+    } else {
+        try self.uber_mat.prog.setUniformMat4f("model_mat", Mat4f.identity);
+        try self.uber_mat.prog.setUniformMat3f("normal_model_mat", Mat3f.identity);
+    }
     try self.uber_mat.prog.setUniformMat4f("view_mat", view_mat);
     try self.uber_mat.prog.setUniformMat4f("proj_mat", r_params.proj_mat);
-    try self.uber_mat.prog.setUniformMat3f("normal_model_mat", Mat3f.identity);
 
     try self.uber_mat.prog.setUniformVec3f("light_direct_dir", l_params.direct_dir.unit());
     try self.uber_mat.prog.setUniformVec3f("light_direct_color", l_params.direct_color);

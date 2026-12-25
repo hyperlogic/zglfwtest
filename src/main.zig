@@ -179,7 +179,6 @@ pub fn main(init: std.process.Init) !void {
         std.log.info("    parent_index = {d}", .{hier.parent_indices.items[i]});
         std.log.info("    rel_mat = {f}", .{hier.rel_mats.items[i]});
     }
-    defer hier.deinit();
 
     var last_time = zglfw.getTime();
     while (!window.shouldClose()) {

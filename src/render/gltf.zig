@@ -181,6 +181,7 @@ pub const LoadResult = struct {
     meshes: std.ArrayList(Mesh),
 
     pub fn deinit(self: *LoadResult) void {
+        self.hierarchy.deinit();
         for (self.meshes.items) |*mesh| {
             mesh.deinit();
         }

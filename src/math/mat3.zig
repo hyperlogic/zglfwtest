@@ -63,6 +63,60 @@ pub fn Mat3(comptime T: type) type {
             return Self.initScale(Vec3(T).init(s, s, s));
         }
 
+        /// Gauss-Jordan elimination with partial pivoting.
+        /// The result is not finite (inf or nan) if an exactly zero pivot is hit, i.e. the matrix is singular.
+        pub fn inverse(self: Self) Self {
+            // Matrices are stored as columns, so use column operations instead of the usual row operations.
+            // The operations that reduce a to the identity, turn the identity into the inverse of a.
+            var a = [3][3]T{
+                .{ self.x.x, self.x.y, self.x.z },
+                .{ self.y.x, self.y.y, self.y.z },
+                .{ self.z.x, self.z.y, self.z.z },
+            };
+            var inv = [3][3]T{
+                .{ 1, 0, 0 },
+                .{ 0, 1, 0 },
+                .{ 0, 0, 1 },
+            };
+
+            for (0..3) |i| {
+                // swap the column with the largest pivot into place
+                var pivot = i;
+                for (i + 1..3) |col| {
+                    if (@abs(a[col][i]) > @abs(a[pivot][i])) pivot = col;
+                }
+                std.mem.swap([3]T, &a[i], &a[pivot]);
+                std.mem.swap([3]T, &inv[i], &inv[pivot]);
+
+                // scale the column so the pivot is one
+                const d = a[i][i];
+                for (0..3) |row| {
+                    a[i][row] /= d;
+                    inv[i][row] /= d;
+                }
+
+                // eliminate the rest of row i from the other columns
+                for (0..3) |col| {
+                    if (col == i) continue;
+                    const f = a[col][i];
+                    for (0..3) |row| {
+                        a[col][row] -= f * a[i][row];
+                        inv[col][row] -= f * inv[i][row];
+                    }
+                }
+            }
+
+            return Self.init(
+                Vec3(T).init(inv[0][0], inv[0][1], inv[0][2]),
+                Vec3(T).init(inv[1][0], inv[1][1], inv[1][2]),
+                Vec3(T).init(inv[2][0], inv[2][1], inv[2][2]),
+            );
+        }
+
+        pub fn transpose(self: Self) Self {
+            return Self.init(self.extractRow0(), self.extractRow1(), self.extractRow2());
+        }
+
         pub fn mul(self: Self, other: Self) Self {
             const r0 = self.extractRow0();
             const r1 = self.extractRow1();
@@ -167,6 +221,42 @@ test "Mat3 initUniformScale" {
     const Vec3f = Vec3(f32);
     const expected = Mat3f.init(Vec3f.init(2, 0, 0), Vec3f.init(0, 2, 0), Vec3f.init(0, 0, 2));
     try _testExpectMat3(expected, Mat3f.initUniformScale(2));
+}
+
+test "Mat3 inverse" {
+    const Vec3f = Vec3(f32);
+    try _testExpectMat3(Mat3f.identity, Mat3f.identity.inverse());
+
+    const m = _testMat3();
+    const third: f32 = 1.0 / 3.0;
+    const expected = Mat3f.init(
+        Vec3f.init(-2 * third, -4 * third, 1),
+        Vec3f.init(-2 * third, 11 * third, -2),
+        Vec3f.init(1, -2, 1),
+    );
+    try _testExpectMat3(expected, m.inverse());
+    try _testExpectMat3(Mat3f.identity, m.mul(m.inverse()));
+    try _testExpectMat3(Mat3f.identity, m.inverse().mul(m));
+
+    // zeros on the diagonal, requires pivoting
+    const p = Mat3f.init(Vec3f.init(0, 2, 0), Vec3f.init(0, 0, 4), Vec3f.init(5, 0, 0));
+    const p_expected = Mat3f.init(Vec3f.init(0, 0, 0.2), Vec3f.init(0.5, 0, 0), Vec3f.init(0, 0.25, 0));
+    try _testExpectMat3(p_expected, p.inverse());
+
+    // inverse of a rotation is its transpose
+    const rot = Mat3f.initRot(Quat(f32).initAxisAngle(Vec3f.init(1, 2, 3), 0.7));
+    try _testExpectMat3(rot.transpose(), rot.inverse());
+
+    // singular
+    try std.testing.expect(!std.math.isFinite(Mat3f.initScale(Vec3f.init(1, 0, 1)).inverse().y.y));
+}
+
+test "Mat3 transpose" {
+    const Vec3f = Vec3(f32);
+    const m = _testMat3();
+    const expected = Mat3f.init(Vec3f.init(1, 4, 7), Vec3f.init(2, 5, 8), Vec3f.init(3, 6, 10));
+    try std.testing.expectEqual(expected, m.transpose());
+    try std.testing.expectEqual(m, m.transpose().transpose());
 }
 
 test "Mat3 mul" {
