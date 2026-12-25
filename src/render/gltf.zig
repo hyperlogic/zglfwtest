@@ -51,7 +51,7 @@ fn buildHierarchy(
         parent_idx = node_to_idx_map.get(parent) orelse return error.ParentNotFound;
     }
 
-    const node_name: []const u8 = std.mem.span(node.name);
+    const node_name: []const u8 = if (node.name != null) std.mem.span(node.name) else "<unnamed>";
     const rel_mat = extractNodeMat(node);
     const idx = try hier.addNode(parent_idx, node_name, rel_mat);
     try node_to_idx_map.put(node, idx);
@@ -95,16 +95,35 @@ fn logAccessor(acc: *c.cgltf_accessor) void {
     std.log.info("        stride = {d}", .{acc.stride});
 }
 
-fn buildMesh(
+/// Caller owns the returned slice.
+fn unpackVec3f(allocator: std.mem.Allocator, acc: *const c.cgltf_accessor) ![]Vec3f {
+    if (acc.type != c.cgltf_type_vec3) {
+        std.log.err("Expected a vec3 accessor, got type {d}", .{acc.type});
+        return error.UnexpectedAccessorType;
+    }
+    const result = try allocator.alloc(Vec3f, acc.count);
+    errdefer allocator.free(result);
+    const num_floats = result.len * 3;
+    const num_unpacked = c.cgltf_accessor_unpack_floats(acc, @ptrCast(result.ptr), num_floats);
+    if (num_unpacked != num_floats) {
+        std.log.err("Failed to unpack floats, expected {d} got {d}", .{ num_floats, num_unpacked });
+        return error.UnpackFloatsFailed;
+    }
+    return result;
+}
+
+/// Appends one Mesh per primitive to meshes.
+fn buildMeshes(
     gpa: std.mem.Allocator,
     arena: std.mem.Allocator,
     uber_material_cache: *UberMaterialCache,
     mesh: *c.cgltf_mesh,
-) !?Mesh {
-    _ = .{ gpa, arena };
-    // const attrib_count: usize = 0;
+    hier_idx: usize,
+    meshes: *std.ArrayList(Mesh),
+) !void {
+    try meshes.ensureUnusedCapacity(gpa, mesh.primitives_count);
     const name: []const u8 = if (mesh.*.name != null) std.mem.span(mesh.*.name) else "<unnamed>";
-    std.log.info("buildMesh({s})", .{name});
+    std.log.info("buildMeshes({s})", .{name});
     for (mesh.primitives[0..mesh.primitives_count]) |prim| {
         var builder = MeshBuilder.init();
         defer builder.deinit();
@@ -113,21 +132,16 @@ fn buildMesh(
                 c.cgltf_attribute_type_position => {
                     std.log.info("    position[{d}]", .{attrib.index});
                     logAccessor(attrib.data);
-                    const num_components = c.cgltf_num_components(attrib.data.*.type);
-                    if (num_components != 3) {
-                        std.log.warn("num_components for positions[{d}] should be 3, not {d} skipping", .{ attrib.index, num_components });
-                        continue;
-                    }
-                    const num_floats = c.cgltf_accessor_unpack_floats(attrib.data, null, 0);
-                    const positions = try arena.alloc(Vec3f, num_floats / num_components);
+                    const positions = try unpackVec3f(arena, attrib.data);
                     defer arena.free(positions);
-                    const unpacked_num_floats = c.cgltf_accessor_unpack_floats(attrib.data, @ptrCast(positions.ptr), num_floats);
-                    std.debug.assert(unpacked_num_floats == num_floats);
                     builder.setPositions(positions);
                 },
                 c.cgltf_attribute_type_normal => {
                     std.log.info("    normal[{d}]", .{attrib.index});
                     logAccessor(attrib.data);
+                    const normals = try unpackVec3f(arena, attrib.data);
+                    defer arena.free(normals);
+                    builder.setNormals(normals);
                 },
                 c.cgltf_attribute_type_tangent => {
                     std.log.info("    tangent[{d}]", .{attrib.index});
@@ -158,9 +172,17 @@ fn buildMesh(
         }
         if (prim.type == c.cgltf_primitive_type_triangles) {
             if (prim.indices != null) {
-                // triangles
-                //uint32_t* indices = malloc(acc->count * sizeof(uint32_t));
-                //cgltf_accessor_unpack_indices(acc, indices, sizeof(uint32_t), acc->count);
+                std.log.info("    indices", .{});
+                logAccessor(prim.indices);
+                // u8 and u16 indices are widened to u32
+                const indices = try arena.alloc(u32, prim.indices.*.count);
+                defer arena.free(indices);
+                const num_unpacked = c.cgltf_accessor_unpack_indices(prim.indices, indices.ptr, @sizeOf(u32), indices.len);
+                if (num_unpacked != indices.len) {
+                    std.log.err("Failed to unpack indices, expected {d} got {d}", .{ indices.len, num_unpacked });
+                    return error.UnpackIndicesFailed;
+                }
+                builder.setIndices(indices);
             } else {
                 std.log.err("Triangles with no indices not supported", .{});
                 return error.UnsupportedPrimType;
@@ -170,9 +192,13 @@ fn buildMesh(
             return error.UnsupportedPrimType;
         }
         std.log.info("    {d}", .{prim.type});
-        return try builder.build(gpa, uber_material_cache);
+        if (builder.normal_buffer == null) {
+            std.log.warn("{s} has a primitive without normals, it will not be lit correctly", .{name});
+        }
+        var result = try builder.build(gpa, uber_material_cache);
+        result.hier_idx = hier_idx;
+        meshes.appendAssumeCapacity(result);
     }
-    return null;
 }
 
 pub const LoadResult = struct {
@@ -230,11 +256,16 @@ pub fn load(
 
     const num_meshes: usize = data.*.meshes_count;
     var meshes = try std.ArrayList(Mesh).initCapacity(gpa, num_meshes);
+    errdefer {
+        for (meshes.items) |*m| m.deinit();
+        meshes.deinit(gpa);
+    }
 
-    for (0..hier.len) |i| {
-        const gltf_node = scene.*.nodes[i];
-        const mesh = gltf_node.*.mesh;
-        const gltf_skin = gltf_node.*.skin;
+    for (data.*.nodes[0..num_nodes]) |*gltf_node| {
+        // nodes that aren't part of the scene are not in the hierarchy
+        const hier_idx = node_to_idx_map.get(gltf_node) orelse continue;
+        const mesh = gltf_node.mesh;
+        const gltf_skin = gltf_node.skin;
         if (mesh == null) {
             continue;
         }
@@ -244,14 +275,7 @@ pub fn load(
             continue;
         }
 
-        const name: []const u8 = if (mesh.*.name != null) std.mem.span(mesh.*.name) else "<unnamed>";
-        std.log.info("TODO: build mesh {s}", .{name});
-        var maybe_m = try buildMesh(gpa, arena, uber_material_cache, mesh);
-        if (maybe_m) |*m| {
-            m.hier = &hier;
-            m.hier_idx = i;
-            meshes.appendAssumeCapacity(m.*);
-        }
+        try buildMeshes(gpa, arena, uber_material_cache, mesh, @intCast(hier_idx), &meshes);
     }
 
     return .{

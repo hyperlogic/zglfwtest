@@ -246,7 +246,11 @@ pub fn main(init: std.process.Init) !void {
 
         const l_params = LightingParams{};
 
-        try mesh.drawArrays(r_params, l_params);
+        try mesh.drawArrays(r_params, l_params, null);
+
+        for (load_result.meshes.items) |m| {
+            try m.drawElements(r_params, l_params, hier);
+        }
 
         render.checkError("end render");
 

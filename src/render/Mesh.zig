@@ -17,8 +17,7 @@ const Mat4f = math.Mat4f;
 vao: Vao,
 uber_mat: UberMaterial,
 draw_count: usize, // number of indices if there is an element buffer, otherwise number of vertices
-hier: ?*Hierarchy = null,
-hier_idx: usize = 0,
+hier_idx: usize = 0, // index into the Hierarchy passed to the draw calls
 
 pub fn init(vao: Vao, uber_mat: UberMaterial, draw_count: usize) Mesh {
     return Mesh{
@@ -34,25 +33,25 @@ pub fn deinit(self: *Mesh) void {
     self.* = undefined;
 }
 
-pub fn drawArrays(self: Mesh, r_params: RenderParams, l_params: LightingParams) !void {
-    try self.bind(r_params, l_params);
+pub fn drawArrays(self: Mesh, r_params: RenderParams, l_params: LightingParams, maybe_hier: ?*const Hierarchy) !void {
+    try self.bind(r_params, l_params, maybe_hier);
     gl.drawArrays(gl.TRIANGLES, 0, @intCast(self.draw_count));
 }
 
-pub fn drawElements(self: Mesh, r_params: RenderParams, l_params: LightingParams) !void {
+pub fn drawElements(self: Mesh, r_params: RenderParams, l_params: LightingParams, maybe_hier: ?*const Hierarchy) !void {
     std.debug.assert(self.vao.element_buffer != 0);
-    try self.bind(r_params, l_params);
+    try self.bind(r_params, l_params, maybe_hier);
     gl.drawElements(gl.TRIANGLES, @intCast(self.draw_count), gl.UNSIGNED_INT, null);
 }
 
-fn bind(self: Mesh, r_params: RenderParams, l_params: LightingParams) !void {
+fn bind(self: Mesh, r_params: RenderParams, l_params: LightingParams, maybe_hier: ?*const Hierarchy) !void {
     try self.uber_mat.bind();
     self.vao.bind();
 
     const view_mat = r_params.camera_mat.orthoInverse();
 
     try self.uber_mat.prog.setUniformVec3f("camera_pos", r_params.camera_mat.extractTrans());
-    if (self.hier) |hier| {
+    if (maybe_hier) |hier| {
         try self.uber_mat.prog.setUniformMat4f("model_mat", hier.abs_mats.items[self.hier_idx]);
         const normal_mat = hier.abs_mats.items[self.hier_idx].extractMat3().inverse().transpose();
         try self.uber_mat.prog.setUniformMat3f("normal_model_mat", normal_mat);
