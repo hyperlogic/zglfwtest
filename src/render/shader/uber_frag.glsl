@@ -198,12 +198,6 @@ void main() {
   float ndoth = ClampedDot(n, h);
   float vdoth = ClampedDot(v, h);
 
-#ifdef HAS_SPECULAR
-  float light_intensity = 1.0;
-#else
-  float light_intensity = 4.0;
-#endif
-
 #ifdef HAS_BASE_TEXTURE
 #ifdef HAS_BASE_TEXTURE_UV_TRANSFORM
   vec2 base_color_uv = uv_transform(get_uv(base_color_uv_index),
@@ -260,7 +254,7 @@ void main() {
   vec3 F_specular = F_Schlick(f0, f90, abs(vdoth));
   vec3 f_specular = F_specular * BRDF_specularGGX(alpha_roughness, ndotl, ndotv, ndoth);
 #endif
-  vec3 l_color = (f_diffuse + f_specular) * light_intensity * light_direct_color * ndotl;
+  vec3 l_color = (f_diffuse + f_specular) * light_direct_color * ndotl;
 
 #ifdef HAS_EMISSIVE_TEXTURE
 #ifdef HAS_EMISSIVE_TEXTURE_UV_TRANSFORM

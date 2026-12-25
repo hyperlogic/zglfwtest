@@ -6,7 +6,9 @@ const gl = zopengl.bindings;
 const zglfwtest = @import("zglfwtest");
 const math = @import("math/root.zig");
 const render = @import("render/root.zig");
+const LightingParams = render.LightingParams;
 const MeshBuilder = render.MeshBuilder;
+const RenderParams = render.RenderParams;
 const Mesh = render.Mesh;
 const FlyCam = @import("FlyCam.zig");
 const gltf = @import("render/gltf.zig");
@@ -230,12 +232,16 @@ pub fn main(init: std.process.Init) !void {
         const depth = [_]f32{1.0};
         gl.clearBufferfv(gl.DEPTH, 0, &depth);
 
-        try mesh.drawArrays(.{
+        const r_params = RenderParams{
             .camera_mat = flycam.camera_mat,
             .proj_mat = proj_mat,
             .viewport = math.Vec4f.init(0.0, 0.0, @floatFromInt(fb_size[0]), @floatFromInt(fb_size[1])),
             .near_far = math.Vec2f.init(near, far),
-        });
+        };
+
+        const l_params = LightingParams{};
+
+        try mesh.drawArrays(r_params, l_params);
 
         render.checkError("end render");
 

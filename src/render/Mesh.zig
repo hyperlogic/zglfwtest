@@ -3,7 +3,9 @@ const math = @import("../math/root.zig");
 const gl = @import("zopengl").bindings;
 const Program = @import("Program.zig");
 const Vao = @import("Vao.zig");
-const RenderParams = @import("RenderParams.zig");
+const render = @import("root.zig");
+const RenderParams = render.RenderParams;
+const LightingParams = render.LightingParams;
 const uber_material = @import("uber_material.zig");
 const UberMaterial = uber_material.UberMaterial;
 const Mesh = @This();
@@ -25,16 +27,36 @@ pub fn deinit(self: *Mesh) void {
     self.* = undefined;
 }
 
-pub fn drawArrays(self: Mesh, render_params: RenderParams) !void {
+pub fn drawArrays(self: Mesh, r_params: RenderParams, l_params: LightingParams) !void {
     try self.uber_mat.bind();
     self.vao.bind();
 
-    const view_mat = render_params.camera_mat.orthoInverse();
+    const view_mat = r_params.camera_mat.orthoInverse();
 
+    try self.uber_mat.prog.setUniformVec3f("camera_pos", r_params.camera_mat.extractTrans());
     try self.uber_mat.prog.setUniformMat4f("model_mat", Mat4f.identity);
     try self.uber_mat.prog.setUniformMat4f("view_mat", view_mat);
-    try self.uber_mat.prog.setUniformMat4f("proj_mat", render_params.proj_mat);
+    try self.uber_mat.prog.setUniformMat4f("proj_mat", r_params.proj_mat);
     try self.uber_mat.prog.setUniformMat3f("normal_model_mat", Mat3f.identity);
+
+    try self.uber_mat.prog.setUniformVec3f("light_direct_dir", l_params.direct_dir.unit());
+    try self.uber_mat.prog.setUniformVec3f("light_direct_color", l_params.direct_color);
+    if (self.uber_mat.key.has_env_irradiance_sh) {
+        try self.uber_mat.prog.setUniformVec4f("env_irr_r_sh0", l_params.env_irr_sh.r_sh0);
+        try self.uber_mat.prog.setUniformVec4f("env_irr_r_sh1", l_params.env_irr_sh.r_sh1);
+        try self.uber_mat.prog.setUniformVec4f("env_irr_r_sh2", l_params.env_irr_sh.r_sh2);
+        try self.uber_mat.prog.setUniformVec4f("env_irr_r_sh3", l_params.env_irr_sh.r_sh3);
+        try self.uber_mat.prog.setUniformVec4f("env_irr_g_sh0", l_params.env_irr_sh.g_sh0);
+        try self.uber_mat.prog.setUniformVec4f("env_irr_g_sh1", l_params.env_irr_sh.g_sh1);
+        try self.uber_mat.prog.setUniformVec4f("env_irr_g_sh2", l_params.env_irr_sh.g_sh2);
+        try self.uber_mat.prog.setUniformVec4f("env_irr_g_sh3", l_params.env_irr_sh.g_sh3);
+        try self.uber_mat.prog.setUniformVec4f("env_irr_b_sh0", l_params.env_irr_sh.b_sh0);
+        try self.uber_mat.prog.setUniformVec4f("env_irr_b_sh1", l_params.env_irr_sh.b_sh1);
+        try self.uber_mat.prog.setUniformVec4f("env_irr_b_sh2", l_params.env_irr_sh.b_sh2);
+        try self.uber_mat.prog.setUniformVec4f("env_irr_b_sh3", l_params.env_irr_sh.b_sh3);
+    } else {
+        try self.uber_mat.prog.setUniformVec3f("light_ambient_color", l_params.ambient_color);
+    }
 
     gl.drawArrays(gl.TRIANGLES, 0, @intCast(self.draw_count));
 }
