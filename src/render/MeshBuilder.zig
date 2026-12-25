@@ -88,6 +88,7 @@ pub fn build(self: *MeshBuilder, gpa: std.mem.Allocator, uber_material_cache: *U
     const key = UberMaterialKey{
         .has_vertex_colors = self.color_buffer != null,
         .has_emissive_vertex_colors = self.emissive_color_buffer != null,
+        .has_env_irradiance_sh = true,
     };
 
     const prog = try uber_material_cache.getOrPut(key);

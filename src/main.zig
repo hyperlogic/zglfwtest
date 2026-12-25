@@ -24,6 +24,7 @@ var arena_fba: std.heap.FixedBufferAllocator = .init(&arena_buf);
 /// Front faces are counter-clockwise.
 const AxesGeometry = struct {
     const Vec3f = math.Vec3f;
+    const Vec4f = math.Vec4f;
 
     const num_segments = 24;
     const cylinder_radius = 0.03;
@@ -37,20 +38,20 @@ const AxesGeometry = struct {
 
     positions: [num_verts]Vec3f = undefined,
     normals: [num_verts]Vec3f = undefined,
-    emissive_colors: [num_verts]Vec3f = undefined,
+    colors: [num_verts]Vec4f = undefined,
     len: usize = 0,
 
     fn init() AxesGeometry {
         var self = AxesGeometry{};
         // cross(u, v) == dir for each axis
-        self.addAxis(Vec3f.x_axis, Vec3f.y_axis, Vec3f.z_axis, Vec3f.init(1, 0, 0));
-        self.addAxis(Vec3f.y_axis, Vec3f.z_axis, Vec3f.x_axis, Vec3f.init(0, 1, 0));
-        self.addAxis(Vec3f.z_axis, Vec3f.x_axis, Vec3f.y_axis, Vec3f.init(0, 0, 1));
+        self.addAxis(Vec3f.x_axis, Vec3f.y_axis, Vec3f.z_axis, Vec4f.init(1, 0, 0, 1));
+        self.addAxis(Vec3f.y_axis, Vec3f.z_axis, Vec3f.x_axis, Vec4f.init(0, 1, 0, 1));
+        self.addAxis(Vec3f.z_axis, Vec3f.x_axis, Vec3f.y_axis, Vec4f.init(0, 0, 1, 1));
         std.debug.assert(self.len == num_verts);
         return self;
     }
 
-    fn addAxis(self: *AxesGeometry, dir: Vec3f, u: Vec3f, v: Vec3f, color: Vec3f) void {
+    fn addAxis(self: *AxesGeometry, dir: Vec3f, u: Vec3f, v: Vec3f, color: Vec4f) void {
         const back = dir.neg();
         const cone_base = dir.mulScalar(cylinder_length);
         const tip = dir.mulScalar(cylinder_length + cone_length);
@@ -94,11 +95,11 @@ const AxesGeometry = struct {
         return r.mulScalar(cone_length).add(dir.mulScalar(cone_radius)).unit();
     }
 
-    fn addTriangle(self: *AxesGeometry, positions: [3]Vec3f, normals: [3]Vec3f, color: Vec3f) void {
+    fn addTriangle(self: *AxesGeometry, positions: [3]Vec3f, normals: [3]Vec3f, color: Vec4f) void {
         for (positions, normals) |p, n| {
             self.positions[self.len] = p;
             self.normals[self.len] = n;
-            self.emissive_colors[self.len] = color;
+            self.colors[self.len] = color;
             self.len += 1;
         }
     }
@@ -152,9 +153,12 @@ pub fn main(init: std.process.Init) !void {
     defer mesh_builder.deinit();
     mesh_builder.setPositions(&axes.positions);
     mesh_builder.setNormals(&axes.normals);
-    mesh_builder.setEmissiveColors(&axes.emissive_colors);
+    mesh_builder.setColors(&axes.colors);
     var mesh = try mesh_builder.build(gpa, &uber_material_cache);
     defer mesh.deinit();
+    // white, non-metallic material; the vertex colors tint it per axis
+    mesh.uber_mat.base_color_factor = math.Vec4f.one;
+    mesh.uber_mat.metallic_factor = 0;
 
     var flycam = FlyCam.init(
         math.Vec3f.init(0, 1, 0), // world_up
