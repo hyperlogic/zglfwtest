@@ -191,7 +191,7 @@ pub const UberMaterial = struct {
                 gl.activeTexture(gl.TEXTURE1);
                 gl.bindTexture(gl.TEXTURE_2D, tex.obj);
                 try self.prog.setUniformInt("metallic_roughness_tex", 1);
-                try self.prog.setUniformInt("metallic_rougness_uv_index", self.metallic_roughness_uv_index);
+                try self.prog.setUniformInt("metallic_roughness_uv_index", self.metallic_roughness_uv_index);
                 if (self.key.has_metallic_roughness_texture_uv_transform) {
                     try self.prog.setUniformVec2f("metallic_roughness_uv_offset", self.metallic_roughness_uv_offset);
                     try self.prog.setUniformVec2f("metallic_roughness_uv_scale", self.metallic_roughness_uv_scale);
@@ -205,7 +205,7 @@ pub const UberMaterial = struct {
                 gl.activeTexture(gl.TEXTURE2);
                 gl.bindTexture(gl.TEXTURE_2D, tex.obj);
                 try self.prog.setUniformInt("emissive_color_tex", 2);
-                try self.prog.setUniformInt("metallic_rougness_uv_index", self.emissive_color_uv_index);
+                try self.prog.setUniformInt("emissive_color_uv_index", self.emissive_color_uv_index);
                 if (self.key.has_emissive_texture_uv_transform) {
                     try self.prog.setUniformVec2f("emissive_color_uv_offset", self.emissive_color_uv_offset);
                     try self.prog.setUniformVec2f("emissive_color_uv_scale", self.emissive_color_uv_scale);

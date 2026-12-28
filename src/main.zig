@@ -125,6 +125,7 @@ pub fn main(init: std.process.Init) !void {
     zglfw.windowHint(.opengl_profile, .opengl_core_profile);
     zglfw.windowHint(.opengl_forward_compat, true);
     zglfw.windowHint(.client_api, .opengl_api);
+    zglfw.windowHint(.srgb_capable, true);
 
     const window = try zglfw.createWindow(600, 600, "zig-gamedev: minimal_glfw_gl", null, null);
     defer zglfw.destroyWindow(window);
@@ -137,6 +138,13 @@ pub fn main(init: std.process.Init) !void {
 
     try zopengl.loadCoreProfile(zglfw.getProcAddress, 4, 1);
     gl.enable(gl.DEPTH_TEST);
+
+    // shaders output linear color, the framebuffer converts it to sRGB
+    gl.enable(gl.FRAMEBUFFER_SRGB);
+
+    // shaders output pre-multiplied alpha
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
     var uber_material_cache = UberMaterialCache.init(gpa);
     defer uber_material_cache.deinit();

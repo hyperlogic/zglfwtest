@@ -88,6 +88,7 @@ pub fn setIndices(self: *MeshBuilder, indices: []const u32) void {
 
 pub fn build(self: *MeshBuilder, gpa: std.mem.Allocator, uber_material_cache: *UberMaterialCache) !Mesh {
     const key = UberMaterialKey{
+        .has_uv0 = self.uv_buffer != null,
         .has_vertex_colors = self.color_buffer != null,
         .has_emissive_vertex_colors = self.emissive_color_buffer != null,
         .has_env_irradiance_sh = true,
@@ -106,10 +107,15 @@ pub fn build(self: *MeshBuilder, gpa: std.mem.Allocator, uber_material_cache: *U
     self.position_buffer = null;
 
     if (self.uv_buffer) |buffer| {
-        const active_var = try uber_mat.prog.getActiveAttrib("uv");
-        try vao.setAttribBuffer(active_var, buffer);
+        // The shader compiler removes uv0 when no texture samples it.
+        // In that case keep the buffer, so that deinit() will free it.
+        if (uber_mat.prog.getActiveAttrib("uv0")) |active_var| {
+            try vao.setAttribBuffer(active_var, buffer);
+            self.uv_buffer = null;
+        } else |err| switch (err) {
+            error.AttribNotFound => {},
+        }
     }
-    self.uv_buffer = null;
 
     if (self.normal_buffer) |buffer| {
         const active_var = try uber_mat.prog.getActiveAttrib("normal");

@@ -1,10 +1,9 @@
 const std = @import("std");
-const util = @import("util.zig");
 const c = @import("stb_image");
 
 const Image = @This();
 
-const PixelFormat = enum {
+pub const PixelFormat = enum {
     r8,
     rg8,
     rgb8,
@@ -17,76 +16,59 @@ pixel_format: PixelFormat,
 is_srgb: bool,
 data: []u8,
 
-fn preMultiplyAlpha(bytes: []u8, pixel_format: PixelFormat) void {
-    const pixel_size: usize = switch (pixel_format) {
-        .rgba8 => 4,
-        else => {
-            return;
-        },
-    };
-    for (0..bytes.len / pixel_size) |i| {
-        const pixel = bytes[i * pixel_size ..][0..pixel_size];
-        const alpha: u16 = pixel[pixel_size - 1]; // use u16 to prevent overflow when multiplying
-        if (alpha == 255) continue;
-
-        // do pre-multiply in linear space
-        const a = @as(f32, @floatFromInt(alpha)) / 255.0;
-        for (pixel[0 .. pixel_size - 1]) |*p| {
-            const linear = util.srgbToLinear(@as(f32, @floatFromInt(p.*)) / 255.0);
-            p.* = @intFromFloat(@round(util.linearToSrgb(linear * a) * 255.0));
-        }
-    }
-}
-
-pub fn initBytes(bytes: []const u8) !Image {
+/// Rows are stored top to bottom, which matches glTF's top-left uv origin.
+/// Alpha is not pre-multiplied, the uber shader does that.
+/// Grayscale images are expanded to rgb8 or rgba8.
+/// is_srgb should be true for color textures and false for data, such as metallic-roughness.
+pub fn initBytes(bytes: []const u8, is_srgb: bool) !Image {
     var w: c_int = undefined;
     var h: c_int = undefined;
     var channels: c_int = undefined;
-    c.stbi_set_flip_vertically_on_load(1);
-    const stbi_data = c.stbi_load_from_memory(bytes.ptr, @intCast(bytes.len), &w, &h, &channels, 0);
-    if (stbi_data == null) {
+    if (c.stbi_info_from_memory(bytes.ptr, @intCast(bytes.len), &w, &h, &channels) == 0) {
         const reason = c.stbi_failure_reason();
-        std.log.err("Image.initBytes LoadFromMemoryError: {s}", .{std.mem.span(reason)});
-        return error.LoadFromMemoryError;
+        std.log.err("Image.initBytes InfoFromMemoryError: {s}", .{std.mem.span(reason)});
+        return error.InfoFromMemoryError;
     }
-    errdefer c.stbi_image_free(stbi_data);
 
-    const pixel_format = switch (channels) {
-        1 => PixelFormat.r8,
-        2 => PixelFormat.rg8,
-        3 => PixelFormat.rgb8,
-        4 => PixelFormat.rgba8,
+    const pixel_format: PixelFormat, const desired_channels: c_int = switch (channels) {
+        1, 3 => .{ .rgb8, 3 },
+        2, 4 => .{ .rgba8, 4 },
         else => {
             std.log.err("Image.initBytes unsupported channel count {d}", .{channels});
             return error.UnsupportedChannelCount;
         },
     };
 
+    const stbi_data = c.stbi_load_from_memory(bytes.ptr, @intCast(bytes.len), &w, &h, &channels, desired_channels);
+    if (stbi_data == null) {
+        const reason = c.stbi_failure_reason();
+        std.log.err("Image.initBytes LoadFromMemoryError: {s}", .{std.mem.span(reason)});
+        return error.LoadFromMemoryError;
+    }
+
     const width: usize = @intCast(w);
     const height: usize = @intCast(h);
-    const pixel_size: usize = @intCast(channels);
+    const pixel_size: usize = @intCast(desired_channels);
     const data_size = width * height * pixel_size;
     const data = stbi_data[0..data_size];
-
-    preMultiplyAlpha(data, pixel_format);
 
     return Image{
         .width = width,
         .height = height,
         .pixel_format = pixel_format,
         .data = data,
-        .is_srgb = true,
+        .is_srgb = is_srgb,
     };
 }
 
-pub fn initFile(io: std.Io, gpa: std.mem.Allocator, path: []const u8) !Image {
+pub fn initFile(io: std.Io, gpa: std.mem.Allocator, path: []const u8, is_srgb: bool) !Image {
     const bytes = std.Io.Dir.cwd().readFileAlloc(io, path, gpa, .limited(256 * 1024 * 1024)) catch |err| {
         std.log.err("Image.initFile {s}: {t}", .{ path, err });
         return err;
     };
     defer gpa.free(bytes);
 
-    return initBytes(bytes);
+    return initBytes(bytes, is_srgb);
 }
 
 pub fn deinit(self: *Image) void {
@@ -96,4 +78,24 @@ pub fn deinit(self: *Image) void {
 
 test {
     std.testing.refAllDecls(@This());
+}
+
+test "initBytes rgb rows are top to bottom" {
+    // 1x2 binary ppm, red above blue
+    var image = try initBytes("P6\n1 2\n255\n" ++ "\xff\x00\x00" ++ "\x00\x00\xff", true);
+    defer image.deinit();
+    try std.testing.expectEqual(@as(usize, 1), image.width);
+    try std.testing.expectEqual(@as(usize, 2), image.height);
+    try std.testing.expectEqual(PixelFormat.rgb8, image.pixel_format);
+    try std.testing.expect(image.is_srgb);
+    try std.testing.expectEqualSlices(u8, &.{ 255, 0, 0, 0, 0, 255 }, image.data);
+}
+
+test "initBytes expands grayscale to rgb" {
+    // 2x1 binary pgm
+    var image = try initBytes("P5\n2 1\n255\n" ++ "\x40\x80", false);
+    defer image.deinit();
+    try std.testing.expectEqual(PixelFormat.rgb8, image.pixel_format);
+    try std.testing.expect(!image.is_srgb);
+    try std.testing.expectEqualSlices(u8, &.{ 0x40, 0x40, 0x40, 0x80, 0x80, 0x80 }, image.data);
 }
