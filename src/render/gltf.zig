@@ -1,5 +1,6 @@
 const std = @import("std");
 const c = @import("cgltf");
+const Drawable = @import("Drawable.zig");
 const Hierarchy = @import("Hierarchy.zig");
 const Image = @import("Image.zig");
 const Mesh = @import("Mesh.zig");
@@ -406,9 +407,6 @@ fn buildMeshes(
                     return error.UnpackIndicesFailed;
                 }
                 builder.setIndices(indices);
-            } else {
-                std.log.err("Triangles with no indices not supported", .{});
-                return error.UnsupportedPrimType;
             }
         } else {
             std.log.err("Unsupported prim type {d}", .{prim.type});
@@ -426,32 +424,14 @@ fn buildMeshes(
     }
 }
 
-pub const LoadResult = struct {
-    gpa: std.mem.Allocator,
-    hierarchy: Hierarchy,
-    meshes: std.ArrayList(Mesh),
-    textures: []Texture, // shared by the materials in meshes
-
-    pub fn deinit(self: *LoadResult) void {
-        self.hierarchy.deinit();
-        for (self.meshes.items) |*mesh| {
-            mesh.deinit();
-        }
-        self.meshes.deinit(self.gpa);
-        for (self.textures) |tex| {
-            tex.deinit();
-        }
-        self.gpa.free(self.textures);
-    }
-};
-
+/// Caller owns the returned Drawable.
 pub fn load(
     io: std.Io,
     gpa: std.mem.Allocator,
     arena: std.mem.Allocator,
     uber_material_cache: *UberMaterialCache,
     filename: []const u8,
-) !LoadResult {
+) !Drawable {
     const options = std.mem.zeroes(c.cgltf_options);
     var data: [*c]c.cgltf_data = null;
     const filename_z = try arena.dupeSentinel(u8, filename, 0);

@@ -1,5 +1,6 @@
 const std = @import("std");
 pub const Image = @import("Image.zig");
+pub const Drawable = @import("Drawable.zig");
 pub const Hierarchy = @import("Hierarchy.zig");
 pub const Mesh = @import("Mesh.zig");
 pub const MeshBuilder = @import("MeshBuilder.zig");

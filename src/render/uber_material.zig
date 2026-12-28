@@ -116,7 +116,7 @@ pub const UberMaterialCache = struct {
 };
 
 /// Textures are borrowed, whoever created them must keep them alive while the material
-/// is in use and deinit them afterwards. See gltf.LoadResult.
+/// is in use and deinit them afterwards. See Drawable.
 pub const UberMaterial = struct {
     key: UberMaterialKey,
     prog: Program,

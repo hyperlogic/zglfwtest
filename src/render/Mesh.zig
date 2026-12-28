@@ -32,15 +32,15 @@ pub fn deinit(self: *Mesh) void {
     self.* = undefined;
 }
 
-pub fn drawArrays(self: Mesh, r_params: RenderParams, l_params: LightingParams, maybe_hier: ?*const Hierarchy) !void {
+/// Draws with the index buffer if there is one, otherwise draws the vertices in order.
+pub fn draw(self: Mesh, r_params: RenderParams, l_params: LightingParams, maybe_hier: ?*const Hierarchy) !void {
     try self.bind(r_params, l_params, maybe_hier);
-    gl.drawArrays(gl.TRIANGLES, 0, @intCast(self.draw_count));
-}
-
-pub fn drawElements(self: Mesh, r_params: RenderParams, l_params: LightingParams, maybe_hier: ?*const Hierarchy) !void {
-    std.debug.assert(self.vao.element_buffer != 0);
-    try self.bind(r_params, l_params, maybe_hier);
-    gl.drawElements(gl.TRIANGLES, @intCast(self.draw_count), gl.UNSIGNED_INT, null);
+    const count: gl.Sizei = @intCast(self.draw_count);
+    if (self.vao.element_buffer != 0) {
+        gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, null);
+    } else {
+        gl.drawArrays(gl.TRIANGLES, 0, count);
+    }
 }
 
 fn bind(self: Mesh, r_params: RenderParams, l_params: LightingParams, maybe_hier: ?*const Hierarchy) !void {

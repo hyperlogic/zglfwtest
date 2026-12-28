@@ -178,9 +178,9 @@ pub fn main(init: std.process.Init) !void {
 
     const exe_dir = try std.process.executableDirPathAlloc(init.io, arena);
     const scene_path = try std.fs.path.join(arena, &.{ exe_dir, "mesh", "test_scene.glb" });
-    var load_result = try gltf.load(init.io, gpa, arena, &uber_material_cache, scene_path);
-    defer load_result.deinit();
-    const hier = &load_result.hierarchy;
+    var drawable = try gltf.load(init.io, gpa, arena, &uber_material_cache, scene_path);
+    defer drawable.deinit();
+    const hier = &drawable.hierarchy;
     for (0..hier.len) |i| {
         std.log.info("hier[{d}]", .{i});
         std.log.info("    name = {s}", .{hier.names.items[i] orelse "(unamed)"});
@@ -254,11 +254,9 @@ pub fn main(init: std.process.Init) !void {
 
         const l_params = LightingParams{};
 
-        try mesh.drawArrays(r_params, l_params, null);
+        try mesh.draw(r_params, l_params, null);
 
-        for (load_result.meshes.items) |m| {
-            try m.drawElements(r_params, l_params, hier);
-        }
+        try drawable.draw(r_params, l_params);
 
         render.checkError("end render");
 
@@ -286,6 +284,7 @@ test {
     _ = .{FlyCam};
     _ = .{ gltf, uber };
     _ = .{
+        render.Drawable,
         render.Image,
         render.Hierarchy,
         render.Mesh,
