@@ -5,10 +5,10 @@ const c = @import("stb_image");
 const Image = @This();
 
 const PixelFormat = enum {
-    gray,
-    gray_alpha,
-    rgb,
-    rgb_alpha,
+    r8,
+    rg8,
+    rgb8,
+    rgba8,
 };
 
 width: usize,
@@ -19,8 +19,7 @@ data: []u8,
 
 fn preMultiplyAlpha(bytes: []u8, pixel_format: PixelFormat) void {
     const pixel_size: usize = switch (pixel_format) {
-        .gray_alpha => 2,
-        .rgb_alpha => 4,
+        .rgba8 => 4,
         else => {
             return;
         },
@@ -53,10 +52,10 @@ pub fn initBytes(bytes: []const u8) !Image {
     errdefer c.stbi_image_free(stbi_data);
 
     const pixel_format = switch (channels) {
-        1 => PixelFormat.gray,
-        2 => PixelFormat.gray_alpha,
-        3 => PixelFormat.rgb,
-        4 => PixelFormat.rgb_alpha,
+        1 => PixelFormat.r8,
+        2 => PixelFormat.rg8,
+        3 => PixelFormat.rgb8,
+        4 => PixelFormat.rgba8,
         else => {
             std.log.err("Image.initBytes unsupported channel count {d}", .{channels});
             return error.UnsupportedChannelCount;

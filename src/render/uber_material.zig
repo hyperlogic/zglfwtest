@@ -154,6 +154,9 @@ pub const UberMaterial = struct {
     }
 
     pub fn deinit(self: *UberMaterial) void {
+        if (self.base_color_tex) |*t| t.deinit();
+        if (self.metallic_roughness_tex) |*t| t.deinit();
+        if (self.emissive_color_tex) |*t| t.deinit();
         self.* = undefined;
     }
 
