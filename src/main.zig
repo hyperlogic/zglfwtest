@@ -254,7 +254,7 @@ pub fn main(init: std.process.Init) !void {
 
         const l_params = LightingParams{};
 
-        try mesh.draw(r_params, l_params, null);
+        try mesh.draw(r_params, l_params, math.Mat4f.identity, null);
 
         try drawable.draw(r_params, l_params);
 

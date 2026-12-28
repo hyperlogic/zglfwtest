@@ -11,7 +11,6 @@ const uber_material = @import("uber_material.zig");
 const UberMaterial = uber_material.UberMaterial;
 const Mesh = @This();
 
-const Mat3f = math.Mat3f;
 const Mat4f = math.Mat4f;
 
 vao: Vao,
@@ -33,8 +32,15 @@ pub fn deinit(self: *Mesh) void {
 }
 
 /// Draws with the index buffer if there is one, otherwise draws the vertices in order.
-pub fn draw(self: Mesh, r_params: RenderParams, l_params: LightingParams, maybe_hier: ?*const Hierarchy) !void {
-    try self.bind(r_params, l_params, maybe_hier);
+/// base_mat is applied after the transform from the hierarchy, if there is one.
+pub fn draw(
+    self: Mesh,
+    r_params: RenderParams,
+    l_params: LightingParams,
+    base_mat: Mat4f,
+    maybe_hier: ?*const Hierarchy,
+) !void {
+    try self.bind(r_params, l_params, base_mat, maybe_hier);
     const count: gl.Sizei = @intCast(self.draw_count);
     if (self.vao.element_buffer != 0) {
         gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, null);
@@ -43,21 +49,23 @@ pub fn draw(self: Mesh, r_params: RenderParams, l_params: LightingParams, maybe_
     }
 }
 
-fn bind(self: Mesh, r_params: RenderParams, l_params: LightingParams, maybe_hier: ?*const Hierarchy) !void {
+fn bind(
+    self: Mesh,
+    r_params: RenderParams,
+    l_params: LightingParams,
+    base_mat: Mat4f,
+    maybe_hier: ?*const Hierarchy,
+) !void {
     try self.uber_mat.bind();
     self.vao.bind();
 
     const view_mat = r_params.camera_mat.orthoInverse();
 
     try self.uber_mat.prog.setUniformVec3f("camera_pos", r_params.camera_mat.extractTrans());
-    if (maybe_hier) |hier| {
-        try self.uber_mat.prog.setUniformMat4f("model_mat", hier.abs_mats.items[self.hier_idx]);
-        const normal_mat = hier.abs_mats.items[self.hier_idx].extractMat3().inverse().transpose();
-        try self.uber_mat.prog.setUniformMat3f("normal_model_mat", normal_mat);
-    } else {
-        try self.uber_mat.prog.setUniformMat4f("model_mat", Mat4f.identity);
-        try self.uber_mat.prog.setUniformMat3f("normal_model_mat", Mat3f.identity);
-    }
+    const model_mat = if (maybe_hier) |hier| base_mat.mul(hier.abs_mats.items[self.hier_idx]) else base_mat;
+    const normal_mat = model_mat.extractMat3().inverse().transpose();
+    try self.uber_mat.prog.setUniformMat4f("model_mat", model_mat);
+    try self.uber_mat.prog.setUniformMat3f("normal_model_mat", normal_mat);
     try self.uber_mat.prog.setUniformMat4f("view_mat", view_mat);
     try self.uber_mat.prog.setUniformMat4f("proj_mat", r_params.proj_mat);
 
