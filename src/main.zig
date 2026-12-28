@@ -162,7 +162,7 @@ pub fn main(init: std.process.Init) !void {
     mesh_builder.setPositions(&axes.positions);
     mesh_builder.setNormals(&axes.normals);
     mesh_builder.setColors(&axes.colors);
-    var mesh = try mesh_builder.build(gpa, &uber_material_cache);
+    var mesh = try mesh_builder.build(gpa, &uber_material_cache, .{});
     defer mesh.deinit();
     // white, non-metallic material; the vertex colors tint it per axis
     mesh.uber_mat.base_color_factor = math.Vec4f.one;
@@ -178,7 +178,7 @@ pub fn main(init: std.process.Init) !void {
 
     const exe_dir = try std.process.executableDirPathAlloc(init.io, arena);
     const scene_path = try std.fs.path.join(arena, &.{ exe_dir, "mesh", "test_scene.glb" });
-    var load_result = try gltf.load(gpa, arena, &uber_material_cache, scene_path);
+    var load_result = try gltf.load(init.io, gpa, arena, &uber_material_cache, scene_path);
     defer load_result.deinit();
     const hier = &load_result.hierarchy;
     for (0..hier.len) |i| {
@@ -284,6 +284,7 @@ test {
         math.Xformf,
     };
     _ = .{FlyCam};
+    _ = .{ gltf, uber };
     _ = .{
         render.Image,
         render.Hierarchy,

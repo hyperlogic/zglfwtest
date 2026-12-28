@@ -86,13 +86,21 @@ pub fn setIndices(self: *MeshBuilder, indices: []const u32) void {
     self.index_count = indices.len;
 }
 
-pub fn build(self: *MeshBuilder, gpa: std.mem.Allocator, uber_material_cache: *UberMaterialCache) !Mesh {
-    const key = UberMaterialKey{
+/// material_key holds the features the material needs, such as textures.
+/// Features that depend on vertex attributes are added automatically.
+pub fn build(
+    self: *MeshBuilder,
+    gpa: std.mem.Allocator,
+    uber_material_cache: *UberMaterialCache,
+    material_key: UberMaterialKey,
+) !Mesh {
+    const attrib_key = UberMaterialKey{
         .has_uv0 = self.uv_buffer != null,
         .has_vertex_colors = self.color_buffer != null,
         .has_emissive_vertex_colors = self.emissive_color_buffer != null,
         .has_env_irradiance_sh = true,
     };
+    const key = attrib_key.merge(material_key);
 
     const prog = try uber_material_cache.getOrPut(key);
     const uber_mat = UberMaterial.init(key, prog);

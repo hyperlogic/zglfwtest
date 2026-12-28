@@ -29,7 +29,6 @@ pub fn init(vao: Vao, uber_mat: UberMaterial, draw_count: usize) Mesh {
 
 pub fn deinit(self: *Mesh) void {
     self.vao.deinit();
-    self.uber_mat.deinit();
     self.* = undefined;
 }
 

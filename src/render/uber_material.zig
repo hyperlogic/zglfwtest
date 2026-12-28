@@ -115,6 +115,8 @@ pub const UberMaterialCache = struct {
     }
 };
 
+/// Textures are borrowed, whoever created them must keep them alive while the material
+/// is in use and deinit them afterwards. See gltf.LoadResult.
 pub const UberMaterial = struct {
     key: UberMaterialKey,
     prog: Program,
@@ -153,17 +155,11 @@ pub const UberMaterial = struct {
         };
     }
 
-    pub fn deinit(self: *UberMaterial) void {
-        if (self.base_color_tex) |*t| t.deinit();
-        if (self.metallic_roughness_tex) |*t| t.deinit();
-        if (self.emissive_color_tex) |*t| t.deinit();
-        self.* = undefined;
-    }
-
     pub fn bind(self: UberMaterial) !void {
         self.prog.bind();
 
         try self.prog.setUniformVec4f("base_color_factor", self.base_color_factor);
+        try self.prog.setUniformVec3f("emissive_color_factor", self.emissive_color_factor);
         if (self.key.has_base_texture) {
             if (self.base_color_tex) |tex| {
                 gl.activeTexture(gl.TEXTURE0);
