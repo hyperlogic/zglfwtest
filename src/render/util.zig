@@ -64,3 +64,11 @@ pub fn createElementArrayBuffer(comptime T: type, array: []const T) gl.Uint {
     gl.bindBuffer(gl.ARRAY_BUFFER, 0);
     return buffer;
 }
+
+pub fn srgbToLinear(v: f32) f32 {
+    return if (v <= 0.04045) v / 12.92 else std.math.pow(f32, (v + 0.055) / 1.055, 2.4);
+}
+
+pub fn linearToSrgb(v: f32) f32 {
+    return if (v <= 0.0031308) v * 12.92 else 1.055 * std.math.pow(f32, v, 1.0 / 2.4) - 0.055;
+}

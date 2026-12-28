@@ -265,9 +265,27 @@ fn onGlfwError(code: zglfw.ErrorCode, desc: ?[*:0]const u8) callconv(.c) void {
 
 test {
     // Reference the math modules so their tests are analyzed and run.
-    _ = .{ math.Aabbf, math.Mat3f, math.Mat4f, math.Vec3f, math.Vec3f, math.Vec4f, math.Quatf, math.Xformf };
+    _ = .{
+        math.Aabbf,
+        math.Mat3f,
+        math.Mat4f,
+        math.Vec3f,
+        math.Vec3f,
+        math.Vec4f,
+        math.Quatf,
+        math.Xformf,
+    };
     _ = .{FlyCam};
-    _ = .{ render.Hierarchy, render.Mesh, render.MeshBuilder, render.Program, render.RenderParams, render.Vao };
+    _ = .{
+        render.Image,
+        render.Hierarchy,
+        render.Mesh,
+        render.MeshBuilder,
+        render.Program,
+        render.RenderParams,
+        render.Texture,
+        render.Vao,
+    };
 }
 
 test "simple test" {

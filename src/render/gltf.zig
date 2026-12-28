@@ -284,3 +284,7 @@ pub fn load(
         .meshes = meshes,
     };
 }
+
+test {
+    std.testing.refAllDecls(@This());
+}

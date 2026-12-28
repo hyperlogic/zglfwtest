@@ -23,8 +23,13 @@ pub fn build(b: *std.Build) void {
     // in this directory.
 
     const translate_c = b.dependency("translate_c", .{});
-    const t: Translator = .init(translate_c, .{
-        .c_source_file = b.path("src/vendor/cgltf.h"),
+    const cgltf: Translator = .init(translate_c, .{
+        .c_source_file = b.path("src/vendor/cgltf/cgltf.h"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const stb_image: Translator = .init(translate_c, .{
+        .c_source_file = b.path("src/vendor/stb_image/stb_image.h"),
         .target = target,
         .optimize = optimize,
     });
@@ -107,8 +112,11 @@ pub fn build(b: *std.Build) void {
     });
     exe.root_module.addImport("zopengl", zopengl.module("root"));
 
-    exe.root_module.addImport("cgltf", t.mod);
-    exe.root_module.addCSourceFile(.{ .file = b.path("src/vendor/cgltf.c"), .flags = &.{"-std=c99"} });
+    exe.root_module.addImport("cgltf", cgltf.mod);
+    exe.root_module.addCSourceFile(.{ .file = b.path("src/vendor/cgltf/cgltf.c"), .flags = &.{"-std=c99"} });
+
+    exe.root_module.addImport("stb_image", stb_image.mod);
+    exe.root_module.addCSourceFile(.{ .file = b.path("src/vendor/stb_image/stb_image.c"), .flags = &.{"-std=c99"} });
 
     // This declares intent for the executable to be installed into the
     // install prefix when running `zig build` (i.e. when executing the default
@@ -121,7 +129,7 @@ pub fn build(b: *std.Build) void {
         b.installDirectory(.{
             .source_dir = b.path(dir),
             .install_dir = .bin,
-            .install_subdir = std.fs.path.basename(dir), // -> bin/mesh, bin/shader
+            .install_subdir = std.fs.path.basename(dir), // -> bin/mesh
         });
     }
 

@@ -1,8 +1,10 @@
 const std = @import("std");
+pub const Image = @import("Image.zig");
 pub const Hierarchy = @import("Hierarchy.zig");
 pub const Mesh = @import("Mesh.zig");
 pub const MeshBuilder = @import("MeshBuilder.zig");
 pub const Program = @import("Program.zig");
+pub const Texture = @import("Texture.zig");
 pub const Vao = @import("Vao.zig");
 
 const util = @import("util.zig");

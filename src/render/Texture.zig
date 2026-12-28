@@ -10,3 +10,7 @@ obj: gl.Uint = 0,
 pub fn init() !Texture {
     return Texture{ .obj = 0 };
 }
+
+test {
+    std.testing.refAllDecls(@This());
+}
